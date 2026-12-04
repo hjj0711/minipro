@@ -1,0 +1,40 @@
+/* 设计系统：ui-ux-pro-max（Minimalism & Swiss，红 #DC2626 + 蓝 #1E40AF）+ 微信规范（rpx、系统字体、热区 ≥ 88rpx、字号 ≥ 24rpx） */
+page {
+  --primary: #DC2626;
+  --accent: #1E40AF;
+  --bg: #FEF2F2;
+  --fg: #450A0A;
+  --muted: #475569;
+  --line: #FECACA;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.page { padding: 24rpx 24rpx calc(48rpx + env(safe-area-inset-bottom)); }
+.card { background: #fff; border-radius: 16rpx; padding: 32rpx; margin-top: 24rpx; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24rpx; }
+.card-title { font-size: 32rpx; font-weight: 700; }
+.muted { color: var(--muted); font-size: 24rpx; }
+
+.balls { display: flex; align-items: center; }
+.ball {
+  width: 60rpx; height: 60rpx; line-height: 60rpx; margin-right: 12rpx; border-radius: 50%;
+  text-align: center; color: #fff; font-size: 28rpx; font-weight: 700; flex-shrink: 0;
+}
+.red { background: var(--primary); }
+.blue { background: var(--accent); margin-left: 12rpx; }
+
+/* 微信规范：一个页面只有一个主按钮，其余用次按钮 */
+button.btn-primary, button.btn-plain { width: 100% !important; height: 88rpx; line-height: 88rpx; padding: 0; border-radius: 12rpx; font-size: 32rpx; }
+button.btn-primary { background: var(--primary); color: #fff; font-weight: 700; margin-top: 32rpx; }
+button.btn-plain { background: #fff; color: var(--primary); border: 2rpx solid var(--line); margin-top: 24rpx; font-size: 28rpx; }
+button.btn-primary::after, button.btn-plain::after { border: none; }
+.pressed { opacity: .8; }
+
+.sk { background: #F0F0F0; animation: breathe 1.2s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+.state { display: flex; flex-direction: column; align-items: center; padding: 24rpx 0; }

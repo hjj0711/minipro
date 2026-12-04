@@ -1,20 +1,54 @@
 <view class="page">
-  <view class="sub">模型数据截至 {{issue}} 期（{{date}}）</view>
+  <view class="hero">
+    <text class="hero-label">下期开奖</text>
+    <text class="hero-issue">第 {{next.issue}} 期</text>
+    <text class="hero-time">{{next.text}}</text>
+    <text class="hero-left">还有 {{next.left}}</text>
+  </view>
 
-  <view class="label">注数</view>
-  <slider min="1" max="16" value="{{count}}" show-value activeColor="#e5383b" bindchange="onCount" />
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">上期开奖</text>
+      <text class="muted" wx:if="{{latest}}">第 {{latest.issue}} 期 · {{latest.day}}</text>
+    </view>
+    <view wx:if="{{status === 'loading'}}" class="balls">
+      <view class="ball sk" wx:for="{{[0, 1, 2, 3, 4, 5, 6]}}" wx:key="*this" />
+    </view>
+    <view wx:elif="{{status === 'error'}}" class="state">
+      <text class="muted">网络异常，开奖数据获取失败</text>
+      <button class="btn-plain" hover-class="pressed" bindtap="onRetry">点击重试</button>
+    </view>
+    <view wx:else class="balls">
+      <text class="ball red" wx:for="{{latest.red}}" wx:key="*this">{{item}}</text>
+      <text class="ball blue">{{latest.blue}}</text>
+    </view>
+    <view class="muted tip" wx:if="{{latest && next.missed}}">最新一期已开奖，数据稍后更新</view>
+    <navigator class="link" url="/pages/history/history" hover-class="pressed">
+      <text>往期开奖</text><text class="chev">›</text>
+    </navigator>
+  </view>
 
-  <button class="go" bindtap="onPick">出 码</button>
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">冷门出码</text>
+      <text class="muted">注数 {{count}}</text>
+    </view>
+    <slider min="1" max="16" value="{{count}}" activeColor="#DC2626" block-size="24" bindchanging="onCount" bindchange="onCount" />
+    <button class="btn-primary" hover-class="pressed" bindtap="onPick">为第 {{next.issue}} 期出 {{count}} 注</button>
+  </view>
 
-  <block wx:if="{{tickets.length}}">
-    <view class="sub">{{savedAt}} 出的 {{tickets.length}} 注</view>
-    <view class="ticket" wx:for="{{tickets}}" wx:key="index">
+  <view class="card" wx:if="{{saved}}">
+    <view class="card-head">
+      <text class="card-title">第 {{saved.issue}} 期 · {{saved.tickets.length}} 注</text>
+      <text class="muted">{{saved.at}} 出</text>
+    </view>
+    <view class="ticket balls" wx:for="{{saved.tickets}}" wx:key="index">
       <text class="idx">{{index + 1}}</text>
       <text class="ball red" wx:for="{{item.red}}" wx:for-item="n" wx:key="*this">{{n}}</text>
       <text class="ball blue">{{item.blue}}</text>
     </view>
-    <button class="copy" bindtap="onCopy">复制全部</button>
-  </block>
+    <button class="btn-plain" hover-class="pressed" bindtap="onCopy">复制全部</button>
+  </view>
 
-  <view class="note">冷门组合：中奖概率不变，中大奖时分奖的人少。同批蓝球不重复：每期至少中一注的概率更高。</view>
+  <view class="muted note">冷门组合：中奖概率不变，中大奖时分奖的人少。同批蓝球不重复：每期至少中一注的概率更高。理性购彩。</view>
 </view>

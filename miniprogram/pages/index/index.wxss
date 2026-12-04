@@ -1,14 +1,22 @@
-.page { padding: 24rpx 32rpx 60rpx; }
-.sub { color: #888; font-size: 24rpx; margin: 16rpx 0; }
-.label { font-size: 28rpx; margin-top: 24rpx; }
-.go { background: #e5383b; color: #fff; margin: 24rpx 0; font-size: 34rpx; }
-.copy { margin-top: 24rpx; font-size: 28rpx; }
-.ticket { display: flex; align-items: center; padding: 14rpx 0; border-bottom: 1rpx solid #eee; }
-.idx { width: 44rpx; color: #aaa; font-size: 24rpx; }
-.ball {
-  width: 64rpx; height: 64rpx; line-height: 64rpx; margin-right: 12rpx; border-radius: 50%;
-  text-align: center; color: #fff; font-size: 28rpx; font-weight: bold;
+.hero {
+  display: flex; flex-direction: column; padding: 40rpx 32rpx; border-radius: 16rpx;
+  background: linear-gradient(135deg, #DC2626, #B91C1C); color: #fff;
 }
-.red { background: #e5383b; }
-.blue { background: #2a6fdb; margin-left: 12rpx; }
-.note { color: #aaa; font-size: 22rpx; margin-top: 40rpx; line-height: 1.6; }
+.hero-label { font-size: 24rpx; opacity: .85; letter-spacing: 4rpx; }
+.hero-issue { font-size: 56rpx; font-weight: 800; margin-top: 8rpx; }
+.hero-time { font-size: 28rpx; margin-top: 8rpx; }
+.hero-left {
+  align-self: flex-start; margin-top: 24rpx; padding: 8rpx 24rpx; border-radius: 999rpx;
+  background: rgba(255, 255, 255, .18); font-size: 26rpx; font-weight: 600;
+}
+
+.tip { margin-top: 16rpx; }
+.link {
+  display: flex; justify-content: space-between; align-items: center; height: 88rpx; margin-top: 24rpx;
+  border-top: 1rpx solid var(--line); font-size: 28rpx; color: var(--accent);
+}
+.chev { font-size: 40rpx; color: var(--muted); }
+
+.ticket { padding: 14rpx 0; border-bottom: 1rpx solid var(--bg); }
+.idx { width: 44rpx; color: var(--muted); font-size: 24rpx; }
+.note { margin: 40rpx 8rpx 0; line-height: 1.6; }

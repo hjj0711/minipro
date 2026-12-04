@@ -24,4 +24,13 @@ function pick(k, m = M) {
   return out
 }
 
-module.exports = { pick, score, sample6, model: M }
+// 拉到比 model.js 更新的开奖时，用最新一期重算"与上期重号"项和冷门线
+function withPrev(prevRed, m = M) {
+  if (String(prevRed) === String(m.prevRed)) return m
+  const live = Object.assign({}, m, { prevRed })
+  const s = Array.from({ length: 20000 }, () => score(sample6(), live)).sort((a, b) => a - b)
+  live.cut = s[Math.floor(s.length * m.share)]
+  return live
+}
+
+module.exports = { pick, score, sample6, withPrev, model: M }

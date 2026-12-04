@@ -1,9 +1,11 @@
 {
-  "pages": ["pages/index/index"],
+  "pages": ["pages/index/index", "pages/history/history"],
   "window": {
     "navigationBarTitleText": "双色球冷门出码",
-    "navigationBarBackgroundColor": "#e5383b",
-    "navigationBarTextStyle": "white"
+    "navigationBarBackgroundColor": "#DC2626",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#FEF2F2",
+    "backgroundTextStyle": "dark"
   },
   "style": "v2"
 }

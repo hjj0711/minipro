@@ -1,0 +1,33 @@
+<view class="page">
+  <view class="card list">
+    <block wx:if="{{status === 'loading'}}">
+      <view class="row" wx:for="{{[0, 1, 2, 3, 4, 5, 6, 7]}}" wx:key="*this">
+        <view class="meta"><view class="sk bar" /><view class="sk bar short" /></view>
+        <view class="balls"><view class="ball sk" wx:for="{{[0, 1, 2, 3, 4, 5, 6]}}" wx:key="*this" /></view>
+      </view>
+    </block>
+
+    <view wx:elif="{{status === 'error'}}" class="state">
+      <text class="muted">网络异常，开奖数据获取失败</text>
+      <button class="btn-plain" hover-class="pressed" bindtap="onRetry">点击重试</button>
+    </view>
+
+    <block wx:else>
+      <view class="row" wx:for="{{list}}" wx:key="issue">
+        <view class="meta">
+          <text class="issue">{{item.issue}}</text>
+          <text class="muted">{{item.day}}</text>
+        </view>
+        <view class="balls">
+          <text class="ball red" wx:for="{{item.red}}" wx:for-item="n" wx:key="*this">{{n}}</text>
+          <text class="ball blue">{{item.blue}}</text>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <view class="muted end" wx:if="{{status === 'ok'}}">
+    <view>已显示最近 {{list.length}} 期 · 下拉刷新</view>
+    <view>数据来自 GitHub terry2010/china-lottery-caipiao-data</view>
+  </view>
+</view>

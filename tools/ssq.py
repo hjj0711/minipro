@@ -209,7 +209,7 @@ if __name__ == '__main__':
         model = train(draws)
         _, cut = scorer(model, draws[-1]['red'], samples=200000)
         out = {'issue': draws[-1]['issue'], 'date': draws[-1]['date'], 'weights': model[0],
-               'repeat': model[1], 'blues': model[2], 'prevRed': draws[-1]['red'], 'cut': cut}
+               'repeat': model[1], 'blues': model[2], 'prevRed': draws[-1]['red'], 'cut': cut, 'share': COLD_SHARE}
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'miniprogram', 'model.js')
         with open(path, 'w', encoding='utf-8') as f:
             f.write('// 由 tools/ssq.py model 生成，勿手改\nmodule.exports = ' + json.dumps(out) + '\n')

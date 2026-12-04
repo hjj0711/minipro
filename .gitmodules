@@ -1,0 +1,3 @@
+[submodule ".claude/skills/wechat-miniprogram-designUI"]
+	path = .claude/skills/wechat-miniprogram-designUI
+	url = https://github.com/Billzhouheart/wechat-miniprogram-designUI.git
