@@ -15,8 +15,8 @@
   <block wx:if="{{g.kind === 'balls'}}">
     <view class="card">
       <view class="card-head">
-        <text class="card-title">前区</text>
-        <text class="muted">已选 {{redCount}}/{{g.front}}</text>
+        <text class="card-title">{{g.labels[0]}}</text>
+        <text class="muted">已选 {{redCount}} 个 · 至少 {{g.front}}，多选即复式</text>
       </view>
       <view class="grid">
         <view class="cell" wx:for="{{reds}}" wx:key="n" data-i="{{index}}" bindtap="onRed" aria-role="checkbox" aria-checked="{{item.on}}">
@@ -26,13 +26,17 @@
     </view>
     <view class="card">
       <view class="card-head">
-        <text class="card-title">后区</text>
-        <text class="muted">已选 {{blueCount}}/{{g.back}}</text>
+        <text class="card-title">{{g.labels[1]}}</text>
+        <text class="muted">已选 {{blueCount}} 个 · 至少 {{g.back}}</text>
       </view>
       <view class="grid">
         <view class="cell" wx:for="{{blues}}" wx:key="n" data-i="{{index}}" bindtap="onBlue" aria-role="checkbox" aria-checked="{{item.on}}">
           <text class="num blue {{item.on ? '' : 'off'}}">{{item.n}}</text>
         </view>
+      </view>
+      <view class="cur">
+        <text wx:if="{{cur}}">这一注：<text class="cur-strong">{{cur.label}} · {{cur.bets}} 注 · ¥{{cur.cost}}</text></text>
+        <text wx:else class="muted">{{g.labels[0]}}至少 {{g.front}} 个、{{g.labels[1]}}至少 {{g.back}} 个</text>
       </view>
       <button class="btn-plain" hover-class="pressed" bindtap="onAdd">加入这一注，继续选下一注</button>
     </view>
@@ -43,21 +47,29 @@
       <text class="card-title">号码</text>
       <text class="muted">按位置从左到右</text>
     </view>
-    <input class="field digits-in" type="number" maxlength="{{g.front}}" value="{{digitsText}}" placeholder="{{g.front}} 位数字" bindinput="onDigits" />
+    <input class="field digits-in" type="text" maxlength="40" value="{{digitsText}}" placeholder="{{g.front === 6 ? '123456' : '12345'}}" bindinput="onDigits" />
+    <view class="muted sub">单式直接输；复式用空格分隔每一位，如 {{g.front === 6 ? '13 5 79 2 4 6' : '13 5 79 2 4'}}（第 1 位 1 或 3）</view>
     <block wx:if="{{g.back}}">
-      <view class="muted sub">后区（0–{{g.backMax}}）</view>
-      <input class="field" type="number" maxlength="2" value="{{backText}}" placeholder="0–{{g.backMax}}" bindinput="onBack" />
+      <view class="muted sub">后区（0–{{g.backMax}}），复式空格分隔，如 3 12</view>
+      <input class="field" type="text" maxlength="40" value="{{backText}}" placeholder="0–{{g.backMax}}" bindinput="onBack" />
     </block>
+    <view class="cur">
+      <text wx:if="{{cur}}">这一注：<text class="cur-strong">{{cur.label}} · {{cur.bets}} 注 · ¥{{cur.cost}}</text></text>
+      <text wx:else class="muted">还没输完</text>
+    </view>
     <button class="btn-plain" hover-class="pressed" bindtap="onAdd">加入这一注，继续输入下一注</button>
   </view>
 
   <view class="card" wx:if="{{list.length}}">
     <view class="card-head">
-      <text class="card-title">待保存 {{list.length}} 注</text>
-      <text class="muted">¥{{list.length * 2}}</text>
+      <text class="card-title">待保存 {{list.length}} 张 · {{total}} 注</text>
+      <text class="muted">¥{{total * 2}}</text>
     </view>
     <view class="ticket" wx:for="{{shown}}" wx:key="index" wx:for-item="t">
-      <template is="nums" data="{{...t, kind: g.kind}}" />
+      <view class="ticket-main">
+        <template is="nums" data="{{...t, kind: g.kind}}" />
+        <text class="muted">{{t.label || '单式'}} · {{t.bets}} 注 · ¥{{t.bets * 2}}</text>
+      </view>
       <text class="link-text del" hover-class="pressed" data-i="{{index}}" bindtap="onDel">删除</text>
     </view>
   </view>

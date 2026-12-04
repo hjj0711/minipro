@@ -2,14 +2,15 @@
 // weights / repeat / cut / blues 由 tools/ssq.py model 训练好写进 model.js。
 const M = require('./model.js')
 
-function sample6() { // partial Fisher–Yates: every 6-of-33 set equally likely
+function sample(k) { // partial Fisher–Yates: every k-of-33 set equally likely
   const a = Array.from({ length: 33 }, (_, i) => i + 1)
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < k; i++) {
     const j = i + Math.floor(Math.random() * (33 - i))
     const t = a[i]; a[i] = a[j]; a[j] = t
   }
-  return a.slice(0, 6).sort((x, y) => x - y)
+  return a.slice(0, k).sort((x, y) => x - y)
 }
+const sample6 = () => sample(6)
 
 function score(red, m) {
   return red.reduce((s, n) => s + m.weights[n - 1] + (m.prevRed.indexOf(n) >= 0 ? m.repeat : 0), 0)
@@ -24,6 +25,21 @@ function pick(k, m = M) {
   return out
 }
 
+// 复式：R 个红球 × B 个蓝球，买下全部 C(R,6)×B 注。
+// 打分逐号相加，所以全部 C(R,6) 个子组合的平均分 = 6/R × 这 R 个号的分之和；
+// 要求这个平均分也落在单式的冷门线以下，蓝球取最冷的 B 个。
+// ponytail: 用平均分近似「平均分奖人数」（人数 ∝ e^分，严格该比 e^分 的平均）；R 越大越难全冷，取尝试中最冷的一组
+function pickMulti(R, B, m = M) {
+  let best = null
+  for (let i = 0; i < 20000; i++) {
+    const red = sample(R)
+    const avg = score(red, m) * 6 / R
+    if (!best || avg < best.avg) best = { red, avg }
+    if (avg <= m.cut) break
+  }
+  return { red: best.red, blue: m.blues.slice(0, B) }
+}
+
 // 拉到比 model.js 更新的开奖时，用最新一期重算"与上期重号"项和冷门线
 function withPrev(prevRed, m = M) {
   if (String(prevRed) === String(m.prevRed)) return m
@@ -33,4 +49,4 @@ function withPrev(prevRed, m = M) {
   return live
 }
 
-module.exports = { pick, score, sample6, withPrev, model: M }
+module.exports = { pick, pickMulti, score, sample, sample6, withPrev, model: M }

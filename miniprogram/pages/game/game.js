@@ -1,5 +1,5 @@
 // 四个彩种 tab 共用的页面：pages/<彩种>/<彩种>.js 里 Page(require('../game/game.js')('dlt'))
-const { GAMES, IDS, mark, text, pad, range } = require('../../games.js')
+const { GAMES, IDS, PRESETS, mark, bets, sizeInfo, text, pad, range } = require('../../games.js')
 const draws = require('../../draws.js')
 const records = require('../../records.js')
 
@@ -33,43 +33,86 @@ module.exports = id => {
   const sign = () => signs[Math.floor(Math.random() * signs.length)]
   const show = t => mark(id, t, null) // 还没开奖的号：全部正常显示
   const KEY = 'tickets.' + id
+  const M = g.multi
+  const presets = PRESETS[id].map(([f, b]) => Object.assign({ f, b }, sizeInfo(id, f, b)))
+  const MULTI_NOTE = { // 复式选号器下方的一句说明
+    ssq: '冷门复式：所有子组合平均也落在最冷的 5%，蓝球取最冷的几个。',
+    dlt: '随机复式：选中号码的所有组合都买下。',
+    qxc: '随机复式：每位多选几个数，后区多选几个，所有组合都买下。',
+    plw: '随机复式：每位多选几个数，所有排列都买下。',
+  }[id]
 
   return {
     data: {
       g: { id, name: g.name, kind: g.kind, algo: g.algo, note: g.note, seal: g.theme.seal, accent: g.theme.accent },
       skel: range(g.front + g.back, 0),
       status: 'loading', latest: null, next: null, count: id === 'plw' ? 5 : 10, saved: null, shown: [], sign: sign(),
+      // 复式选号器
+      mode: 'single', mf: M.init[0], mb: M.init[1], mi: sizeInfo(id, M.init[0], M.init[1]), presets,
+      m: { labels: M.labels, front: M.front, back: M.back, note: MULTI_NOTE, hasBack: M.back[1] > 0 },
     },
 
     onLoad() {
       wx.setNavigationBarTitle({ title: g.theme.title })
       const c = draws.cached(id)
-      this.list = c && c.list
+      this.draw = draws.cachedLatest(id) || (c && c.list[0]) // 上期开奖：先用缓存秒开
       const saved = wx.getStorageSync(KEY) || null
-      this.setData({ saved, shown: saved ? saved.tickets.map(show) : [], status: this.list ? 'ok' : 'loading' })
+      if (saved && !saved.bets) saved.bets = saved.tickets.length // 旧版本只有单式
+      this.setData({ saved, shown: saved ? saved.tickets.map(show) : [], status: this.draw ? 'ok' : 'loading' })
     },
 
-    onShow() { // tab 页不会销毁：每次显示都刷新倒计时，并拉新开奖（draws.load 自带节流，没新开奖不联网）
+    onShow() { // tab 页不会销毁：每次显示都刷新倒计时，并拉新开奖（自带节流，没新开奖不联网）
       wx.setNavigationBarColor({ frontColor: g.theme.nav[0], backgroundColor: g.theme.nav[1] })
       if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected: IDS.indexOf(id) }) // 自定义 tab 标出当前页
+      this.syncBought()
       this.render()
       this.refresh()
+      clearInterval(this.timer)
+      this.timer = setInterval(() => this.onTick(), 30e3) // 停在页面上也会到点换期
+    },
+
+    onHide() { clearInterval(this.timer) }, // 切走就停，省电
+
+    syncBought() { // 在「我的」里删了这条记录，回来时按钮要变回「我买了」
+      const s = this.data.saved
+      if (!s || !s.bought || records.has(id, s)) return
+      this.setData({ 'saved.bought': false, 'saved.recordId': null })
+      wx.setStorageSync(KEY, this.data.saved)
+    },
+    onUnload() { clearInterval(this.timer) },
+
+    onTick() { // 每 30 秒刷新倒计时；过了开奖时间、或已开奖但数据还没到，就悄悄去拉（/latest 限 10 分钟一次）
+      const before = this.data.next && this.data.next.issue
+      this.render()
+      if (this.data.next.issue !== before || this.data.next.missed > 0) this.refresh(false, true)
+    },
+
+    onPullDownRefresh() { // 下拉：不管缓存，强制拉最新开奖
+      const before = this.draw && this.draw.issue
+      this.refresh(true).then(ok => {
+        wx.stopPullDownRefresh()
+        const now = this.draw && this.draw.issue
+        if (ok) wx.showToast({ title: now !== before ? `已更新到第 ${now} 期` : '已是最新', icon: 'none' })
+      })
     },
 
     onSign() { this.setData({ sign: sign() }) },
 
-    refresh(force) {
-      return draws.load(id, force)
-        .then(v => { this.list = v.list; this.setData({ status: 'ok' }); this.render() })
+    refresh(force, quiet) { // 返回是否拉成功；quiet：后台轮询失败不弹提示
+      const latest = draws.latest(force).then(all => all[id] || draws.load(id, force).then(v => v.list[0])) // /latest 缺这个彩种就退回往期列表
+      return Promise.all([latest, draws.next(id)])
+        .then(([d]) => { this.draw = d; this.setData({ status: 'ok' }); this.render(); return true })
         .catch(() => {
-          if (this.list) wx.showToast({ title: '网络异常，显示缓存', icon: 'none' })
-          else this.setData({ status: 'error' })
+          draws.next(id).then(() => this.render()) // 开奖数据拉不到，下期排期也许还能拿到
+          if (!this.draw) this.setData({ status: 'error' })
+          else if (!quiet) wx.showToast({ title: '网络异常，显示缓存', icon: 'none' })
+          return false
         })
     },
 
     render() {
-      const d = this.list && this.list[0]
-      const next = draws.upcoming(id, d || g.anchor) // 从没联网时用内置的一期推算
+      const d = this.draw
+      const next = draws.nextInfo(id, d, draws.cachedNext(id)) // 后端 /next 优先；拿不到用本地推算（从没联网时用内置的一期）
       next.left = draws.left(next.at)
       this.setData({ latest: d ? Object.assign({ issue: d.issue, day: d.day }, show(d)) : null, next })
     },
@@ -81,10 +124,27 @@ module.exports = id => {
 
     onCount(e) { this.setData({ count: e.detail.value }) },
 
+    onMode(e) { this.setData({ mode: e.currentTarget.dataset.mode }) },
+
+    sizes(f, b) { this.setData({ mf: f, mb: b, mi: sizeInfo(id, f, b) }) },
+    onStep(e) { // 复式 −/+：前区或后区个数，夹在规则范围里
+      const { k, d } = e.currentTarget.dataset
+      const [lo, hi] = k === 'mf' ? M.front : M.back
+      const v = Math.min(hi, Math.max(lo, this.data[k] + d))
+      if (k === 'mf') this.sizes(v, this.data.mb)
+      else this.sizes(this.data.mf, v)
+    },
+    onPreset(e) { this.sizes(e.currentTarget.dataset.f, e.currentTarget.dataset.b) },
+
     onPick() {
-      const tickets = g.pick(this.data.count, this.list && this.list[0])
+      const latest = this.draw
+      const multi = this.data.mode === 'multi'
+      const tickets = multi ? [g.pickMulti(this.data.mf, this.data.mb, latest)] : g.pick(this.data.count, latest)
       const d = new Date()
-      const saved = { tickets, sign: sign(), issue: this.data.next.issue, at: `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}` }
+      const saved = {
+        tickets, sign: sign(), issue: this.data.next.issue, at: `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+        bets: tickets.reduce((n, t) => n + bets(id, t), 0), label: multi ? this.data.mi.label : '', // 如「8+1 复式」「每位2个」
+      }
       this.setData({ saved, shown: tickets.map(show) }, () => wx.pageScrollTo({ selector: '#result', duration: 300 })) // 出完直接滚到号码
       wx.vibrateShort({ type: 'light' })
       wx.setStorageSync(KEY, saved) // 关掉再开，号还在
@@ -97,12 +157,12 @@ module.exports = id => {
       wx.showModal({
         title: stale ? '这期已开奖' : '确认已购买',
         content: (stale ? `这组号是为第 ${s.issue} 期出的，该期已开奖。将记到下一期：` : '')
-          + `${g.name} 第 ${issue} 期 · ${s.tickets.length} 注 · 共 ${s.tickets.length * 2} 元。记录后开奖自动兑奖。`,
+          + `${g.name} 第 ${issue} 期 · ${s.label ? s.label + ' · ' : ''}${s.bets} 注 · 共 ${s.bets * 2} 元。记录后开奖自动兑奖。`,
         confirmText: stale ? '记到下一期' : '确认记录',
         success: r => {
           if (!r.confirm) return
-          records.add(id, issue, s.tickets, 'pick')
-          this.setData({ 'saved.bought': true, 'saved.issue': issue })
+          const recordId = records.add(id, issue, s.tickets, 'pick')
+          this.setData({ 'saved.bought': true, 'saved.issue': issue, 'saved.recordId': recordId })
           wx.setStorageSync(KEY, this.data.saved) // 防止重开后重复记录
           wx.showToast({ title: '已记录' })
         },
@@ -110,8 +170,9 @@ module.exports = id => {
     },
 
     onCopy() {
-      const { issue, tickets } = this.data.saved
-      wx.setClipboardData({ data: `${g.name} 第${issue}期\n` + tickets.map(text).join('\n') })
+      const { issue, tickets, label: lb, bets: n } = this.data.saved
+      const head = `${g.name} 第${issue}期` + (lb ? ` ${lb}（${n}注 ¥${n * 2}）` : '')
+      wx.setClipboardData({ data: head + '\n' + tickets.map(t => text(id, t)).join('\n') })
     },
   }
 }

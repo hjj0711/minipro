@@ -69,11 +69,80 @@ const oldD = G.GAMES.dlt.parse({ issue: '25100', frontBalls: ['01', '02', '03', 
 assert(oldD.old && oldD.money.length === 9 && !G.GAMES.dlt.parse({ issue: '26014', frontBalls: [], backBalls: [] }).old, '26014 起新规')
 assert.strictEqual(G.level('dlt', { red: p([1, 2, 3, 4, 9]), blue: p([8, 9]) }, oldD), 7, '旧规 4+0 是七等')
 assert.strictEqual(oldD.money[6], 100)
-assert.strictEqual(G.text({ red: ['01', '02'], blue: ['03', '04'] }), '01 02 + 03 04')
-assert.strictEqual(G.text({ red: q('12345'), blue: [] }), '1 2 3 4 5')
+assert.strictEqual(G.text('dlt', { red: ['01', '02'], blue: ['03', '04'] }), '01 02 + 03 04')
+assert.strictEqual(G.text('plw', { red: q('12345'), blue: [] }), '1 2 3 4 5')
+assert.strictEqual(G.text('qxc', { red: ['13', '5', '79', '0', '1', '2'], blue: ['3', '12'] }), '(1,3) 5 (7,9) 0 1 2 + (3,12)')
 
-// 3. 拉数据：模拟 malou.site 后端（按接口文档的格式，号码取自 GitHub 上的真实开奖数据）
-//    这台机器连不上 malou.site，所以不测真接口，只测我们对文档格式的解析、出错处理和缓存
+// 6. 复式：注数、按组合数兑奖（与展开成单式逐注兑奖对拍）、出码格式
+const combos = (a, k, s0 = 0, cur = [], out = []) => {
+  if (cur.length === k) { out.push(cur.slice()); return out }
+  for (let i = s0; i < a.length; i++) { cur.push(a[i]); combos(a, k, i + 1, cur, out); cur.pop() }
+  return out
+}
+function expand(id, t) {
+  const g = G.GAMES[id]
+  const b = [].concat(t.blue)
+  if (g.kind === 'balls') return combos(t.red, g.front).flatMap(r => combos(b, g.back).map(bb => ({ red: r, blue: bb })))
+  let fronts = [[]]
+  for (const s of t.red) fronts = fronts.flatMap(f => s.split('').map(c => f.concat(c)))
+  return g.back ? fronts.flatMap(f => b.map(x => ({ red: f, blue: [x] }))) : fronts.map(f => ({ red: f, blue: [] }))
+}
+const allBalls = n => G.range(n, 1).map(G.pad)
+assert.strictEqual(G.bets('ssq', { red: allBalls(20), blue: allBalls(16) }), 620160, '双色球 20+16')
+assert.strictEqual(G.bets('ssq', { red: allBalls(7), blue: ['01', '02'] }), 14, '双色球 7+2 = 14 注 28 元')
+assert.strictEqual(G.bets('qxc', { red: ['12', '5', '789', '0', '1', '2'], blue: ['3', '12'] }), 12, '七星彩 2×1×3×1×1×1×2')
+assert.strictEqual(G.bets('plw', { red: ['12', '345', '6', '7890', '01234'], blue: [] }), 120, '排列5 2×3×1×4×5')
+assert.deepStrictEqual(G.breakdown('ssq', { red: p([1, 2, 3, 4, 5, 6, 9]), blue: p([7, 8]) }, { red: p([1, 2, 3, 4, 5, 6]), blue: p([7]) }), { 1: 1, 2: 1, 3: 6, 4: 6 })
+let pairs = 0
+for (const id of G.IDS) {
+  const g = G.GAMES[id]
+  for (let n = 0; n < 60; n++) {
+    const t = g.pickMulti(g.kind === 'balls' ? g.front + 1 + (n % 4) : 1 + (n % 3), g.back ? g.back + (n % 3) : 0, null)
+    const d = Object.assign(g.pick(1)[0], { money: [0, 0, 1, 1, 1, 1, 1, 1, 1] })
+    if (n % 2) t.red = g.kind === 'balls' ? Array.from(new Set(t.red.concat(d.red.slice(0, 3)))).sort() : t.red.map((x, i) => (x.indexOf(d.red[i]) >= 0 ? x : d.red[i] + x.slice(1)).split('').sort().join(''))
+    const singles = expand(id, t)
+    assert.strictEqual(singles.length, G.bets(id, t), id + ' 注数')
+    const brute = {}
+    for (const x of singles) { const lv = G.level(id, x, d); if (lv) brute[lv] = (brute[lv] || 0) + 1 }
+    assert.deepStrictEqual(G.breakdown(id, t, d), brute, id + ' 复式兑奖 ' + JSON.stringify(t))
+    pairs++
+  }
+  const t = g.pickMulti(...g.multi.init, null)
+  const info = G.sizeInfo(id, ...g.multi.init)
+  assert.strictEqual(G.bets(id, t), info.bets, id + ' 选号器注数 = 实际注数')
+  if (g.kind === 'digits') assert(t.red.every(x => /^\d+$/.test(x) && new Set(x).size === x.length && x === x.split('').sort().join('')), id + ' 每位不重复、排好序')
+}
+const big = G.GAMES.ssq.pickMulti(10, 2, null)
+assert(big.red.length === 10 && new Set(big.red).size === 10 && big.blue.join() === model.blues.slice(0, 2).map(G.pad).join(), '双色球冷门复式：10 红、最冷 2 蓝')
+assert(big.red.reduce((a, n) => a + model.weights[+n - 1] + (model.prevRed.indexOf(+n) >= 0 ? model.repeat : 0), 0) * 6 / 10 <= model.cut, '复式子组合平均分在冷门线下')
+assert.strictEqual(G.prize('ssq', { red: p([1, 2, 3, 4, 5, 6, 9]), blue: p([7, 8]) }, { red: p([1, 2, 3, 4, 5, 6]), blue: p([7]), money: [0, 0, 3000, 200, 10, 5] }).text, '一等奖、二等奖、三等奖×6、四等奖×6 ¥19200 + 浮动奖')
+
+// 7. 后端文档里的四个核奖示例（独立的标准答案）：我们发的请求体一字不差，本地算的注数、奖级、奖金和后端返回一致
+const DOC = [
+  { id: 'qxc', t: { red: ['04', '1', '2', '4', '6', '2'], blue: ['0', '12'] }, draw: { red: q('412462'), blue: ['6'], money: [0, 84538, 3000, 500, 30, 5] },
+    body: { issue: '26138', selection: { positions: [['0', '4'], ['1'], ['2'], ['4'], ['6'], ['2'], ['0', '12']] } },
+    res: { issue: '26138', ticketCount: 4, totalMoney: 170076, prizes: [{ level: 2, count: 2, money: 84538, totalMoney: 169076 }, { level: 4, count: 2, money: 500, totalMoney: 1000 }] } },
+  { id: 'ssq', t: { red: ['02', '08', '15', '16', '23', '32', '33'], blue: ['03'] }, draw: { red: ['02', '08', '15', '16', '23', '32'], blue: ['03'], money: [6003455, 52118, 3000, 200, 10, 5] },
+    body: { issue: '2026139', selection: { redBalls: ['02', '08', '15', '16', '23', '32', '33'], blueBalls: ['03'] } },
+    res: { issue: '2026139', ticketCount: 7, totalMoney: 6021455, prizes: [{ level: 1, count: 1, money: 6003455, totalMoney: 6003455 }, { level: 3, count: 6, money: 3000, totalMoney: 18000 }] } },
+  { id: 'dlt', t: { red: ['05', '06', '08', '17', '19', '33'], blue: ['06', '08'] }, draw: { red: ['05', '06', '08', '17', '19'], blue: ['06', '08'], money: [2808988, 83293, 6666, 380, 200, 18, 7] },
+    body: { issue: '26138', selection: { frontBalls: ['05', '06', '08', '17', '19', '33'], backBalls: ['06', '08'] } },
+    res: { issue: '26138', ticketCount: 6, totalMoney: 2842318, prizes: [{ level: 1, count: 1, money: 2808988, totalMoney: 2808988 }, { level: 3, count: 5, money: 6666, totalMoney: 33330 }] } },
+  { id: 'plw', t: { red: ['05', '2', '7', '3', '5'], blue: [] }, draw: { red: q('52735'), blue: [], money: [100000] },
+    body: { issue: '26323', selection: { positions: [['0', '5'], ['2'], ['7'], ['3'], ['5']] } },
+    res: { issue: '26323', ticketCount: 2, totalMoney: 100000, prizes: [{ level: 1, count: 1, money: 100000, totalMoney: 100000 }] } },
+]
+for (const x of DOC) {
+  assert.deepStrictEqual({ issue: x.body.issue, selection: G.selection(x.id, x.t) }, x.body, x.id + ' 请求体与文档示例一致')
+  assert.strictEqual(G.bets(x.id, x.t), x.res.ticketCount, x.id + ' 注数')
+  const want = {}
+  x.res.prizes.forEach(z => { want[z.level] = z.count })
+  assert.deepStrictEqual(G.breakdown(x.id, x.t, x.draw), want, x.id + ' 各奖级注数')
+  assert.strictEqual(G.prize(x.id, x.t, x.draw).money, x.res.totalMoney, x.id + ' 奖金合计')
+}
+
+// 3. 拉数据：模拟 malou.site 后端（格式按接口文档；号码和奖金取自 GitHub 上的真实开奖数据）
+//    这台机器连不上 malou.site，所以测的是我们对文档格式的解析、出错处理、缓存和节流
 const RAW = 'https://raw.githubusercontent.com/terry2010/china-lottery-caipiao-data/HEAD/data/'
 const API_SHAPE = {
   ssq: d => ({ issue: d.issue, drawDate: d.date, redBalls: d.front, blueBall: d.back[0] }),
@@ -81,6 +150,11 @@ const API_SHAPE = {
   qxc: d => ({ issue: d.issue, drawDate: d.date, numbers: d.numbers }),
   plw: d => ({ issue: d.issue, drawDate: d.date, numbers: d.numbers }),
 }
+const ROWS = {} // id → 新到旧
+const withPrizes = (id, d) => Object.assign(API_SHAPE[id](d), { prizes: d.prizes, sales: d.sales }) // /latest、?issues= 带奖金
+const toTicket = (id, sel) => (id === 'ssq' ? { red: sel.redBalls, blue: sel.blueBalls } : id === 'dlt' ? { red: sel.frontBalls, blue: sel.backBalls }
+  : { red: sel.positions.slice(0, G.GAMES[id].front).map(a => a.join('')), blue: sel.positions.slice(G.GAMES[id].front).flat() })
+const iso = at => new Date(at + 8 * 3600e3).toISOString().slice(0, 19) + '+08:00'
 const store = {}
 const calls = []
 let fail502 = false
@@ -88,50 +162,114 @@ let sloppy = false // 模拟后端不管 limit、按旧到新返回
 global.wx = {
   getStorageSync: k => store[k] || '',
   setStorageSync: (k, v) => { store[k] = v },
-  request({ url, success, fail }) {
-    calls.push(url)
-    const m = url.match(/^https:\/\/malou\.site\/api\/lottery\/(\w+)(?:\/(\d+)|\?page=1&limit=100)$/)
-    if (!m) return fail({ errMsg: 'unexpected url ' + url })
-    if (fail502) return success({ statusCode: 502, data: { error: { code: 'LOTTERY_UPSTREAM_ERROR' } } })
-    fetch(RAW + m[1] + '.json').then(r => r.json()).then(j => {
-      const rows = j.data.sort((a, b) => (a.issue < b.issue ? 1 : -1)).map(API_SHAPE[m[1]])
-      if (!m[2]) return success({ statusCode: 200, data: { data: sloppy ? rows.slice().reverse() : rows.slice(0, 100), pagination: { page: 1, limit: 100 } } })
-      const one = rows.filter(r => r.issue === m[2])[0]
-      success(one ? { statusCode: 200, data: { data: one } } : { statusCode: 404, data: { error: { code: 'LOTTERY_DRAW_NOT_FOUND' } } })
-    }, fail)
+  request({ url, method, data, success, fail }) {
+    calls.push((method || 'GET') + ' ' + url.replace('https://malou.site/api/lottery/', ''))
+    const ok = body => setImmediate(() => success({ statusCode: 200, data: body }))
+    if (fail502) return setImmediate(() => success({ statusCode: 502, data: { error: { code: 'LOTTERY_UPSTREAM_ERROR' } } }))
+    const path = url.replace('https://malou.site/api/lottery/', '')
+    if (path === 'latest') {
+      const out = {}
+      G.IDS.forEach(id => { out[id] = withPrizes(id, ROWS[id][0]) })
+      return ok({ data: out })
+    }
+    let m
+    if ((m = path.match(/^(\w+)\/next$/))) {
+      const d = ROWS[m[1]][0]
+      const u = D.upcoming(m[1], { issue: d.issue, date: d.date })
+      return ok({ data: { issue: u.issue, drawTime: iso(u.at) } })
+    }
+    if ((m = path.match(/^(\w+)\/check$/)) && method === 'POST') {
+      const id = m[1]
+      const d = ROWS[id].filter(r => r.issue === data.issue)[0]
+      const draw = G.GAMES[id].parse(API_SHAPE[id] ? Object.assign(API_SHAPE[id](d), { prizes: d.prizes }) : d)
+      const t = toTicket(id, data.selection)
+      const bd = G.breakdown(id, t, draw)
+      const prizes = Object.keys(bd).map(lv => ({ level: +lv, count: bd[lv], money: draw.money[lv - 1], totalMoney: draw.money[lv - 1] * bd[lv] }))
+      return ok({ data: { issue: data.issue, ticketCount: G.bets(id, t), totalMoney: prizes.some(z => !z.money) ? null : prizes.reduce((a, z) => a + z.totalMoney, 0), prizes } })
+    }
+    if ((m = path.match(/^(\w+)\?issues=([\d,]+)$/))) {
+      const want = m[2].split(',')
+      const found = want.map(i => ROWS[m[1]].filter(r => r.issue === i)[0]).filter(Boolean)
+      return ok({ data: found.map(d => withPrizes(m[1], d)), missing: want.filter(i => !found.some(d => d.issue === i)) })
+    }
+    if ((m = path.match(/^(\w+)\?page=1&limit=100$/))) { // 往期列表：不带奖金，测兜底
+      const rows = ROWS[m[1]].map(API_SHAPE[m[1]])
+      return ok({ data: sloppy ? rows.slice().reverse() : rows.slice(0, 100), pagination: { page: 1, limit: 100 } })
+    }
+    setImmediate(() => fail({ errMsg: 'unexpected url ' + url }))
   },
 }
 const SHAPE = { ssq: [6, 1, 6], dlt: [5, 2, 7], qxc: [6, 1, 6], plw: [5, 0, 1] }
-const MONEY = { ssq: '0,0,3000,200,10,5', dlt: '0,0,5000,300,150,15,5', qxc: '0,0,3000,500,30,5', plw: '100000' } // 接口没给奖金：按规则
-Promise.all(G.IDS.map(id => D.load(id).then(v => [id, v]))).then(res => {
-  assert.strictEqual(calls.length, 4)
-  for (const [id, v] of res) {
-    const d = v.list[0]
-    assert.strictEqual(v.list.length, 100, id)
-    assert.deepStrictEqual([d.red.length, d.blue.length, d.money.length], SHAPE[id], id + ' ' + JSON.stringify(d))
-    assert(/^\d\d-\d\d 周.$/.test(d.day) && d.issue.length === G.GAMES[id].issueLen, id + ' ' + d.day + ' ' + d.issue)
-    assert(v.list.every((x, i) => !i || x.issue < v.list[i - 1].issue), id + ' 倒序')
-    assert.strictEqual(d.money.join(), MONEY[id], id + ' 奖金')
-  }
-  return D.load('ssq').then(() => {
-    assert.strictEqual(calls.length, 4, '缓存命中不该再联网')
-    fail502 = true
-    return D.load('dlt', true).then(() => assert.fail('502 应该失败'), e => assert(/502/.test(e.message)))
-  }).then(() => {
-    fail502 = false
-    assert.strictEqual(store['draws.v3.dlt'].list.length, 100, '失败不能冲掉缓存')
-    sloppy = true
-    return D.load('plw', true).then(v => {
-      sloppy = false
-      assert(v.list.length === 100 && v.list[0].issue === res[3][1].list[0].issue, '后端不管 limit/排序时只留最新 100 期')
-      return D.one('dlt', '07056')
-    }).then(d => assert.deepStrictEqual([d.issue, d.date, d.red.length, !!d.old], ['07056', '2007-10-06', 5, true], '老期号保留前导零、按旧规'))
-  }).then(() => D.one('ssq', '2099001').then(() => assert.fail('不存在的期号应该失败'), e => assert(/404/.test(e.message))))
-    .then(() => {
-      ledger(res)
-      console.log('ok：' + res.map(([id, v]) => `${G.GAMES[id].name} ${v.list[0].issue} ${G.text(v.list[0])}`).join('；'))
+const MONEY = { ssq: '0,0,3000,200,10,5', dlt: '0,0,5000,300,150,15,5', qxc: '0,0,3000,500,30,5', plw: '100000' } // 往期列表没奖金：按规则
+Promise.all(G.IDS.map(id => fetch(RAW + id + '.json').then(r => r.json()).then(j => { ROWS[id] = j.data.sort((a, b) => (a.issue < b.issue ? 1 : -1)) })))
+  .then(() => D.latest())
+  .then(L => { // /latest：一次拿四彩，带真实奖金
+    assert.deepStrictEqual(calls, ['GET latest'])
+    for (const id of G.IDS) {
+      const d = L[id]
+      assert.deepStrictEqual([d.red.length, d.blue.length, d.money.length], SHAPE[id], id + ' ' + JSON.stringify(d))
+      const real = ROWS[id][0].prizes.filter(z => z.level >= 3 || id === 'plw')[0]
+      assert.strictEqual(d.money[real.level - 1], real.money, id + ' 奖金用数据里的真实金额')
+    }
+    return D.latest().then(() => assert.strictEqual(calls.length, 1, '/latest 缓存命中不该再联网'))
+  })
+  .then(() => D.next('ssq')).then(n => { // /next：开奖时间没过就用缓存
+    const u = D.upcoming('ssq', D.cachedLatest('ssq'))
+    assert(n.issue === u.issue && n.at === u.at, 'next ' + JSON.stringify(n))
+    return D.next('ssq').then(n2 => {
+      assert.strictEqual(calls.filter(c => c.endsWith('/next')).length, 1, '/next 缓存命中不该再联网')
+      const info = D.nextInfo('ssq', D.cachedLatest('ssq'), n2)
+      assert.deepStrictEqual([info.issue, info.missed], [n.issue, 0])
+      // 后端说下期是最新一期 +2：中间那期已开奖、数据未到
+      assert.strictEqual(D.nextInfo('ssq', D.cachedLatest('ssq'), { issue: String(+n.issue + 1), at: n.at }).missed, 1)
+      assert.strictEqual(D.nextInfo('ssq', D.cachedLatest('ssq'), { issue: n.issue, at: Date.now() - 1 }).issue, u.issue, '后端排期过期就本地推算')
     })
-}).catch(e => { console.error(e); process.exit(1) })
+  })
+  .then(() => Promise.all(G.IDS.map(id => D.load(id).then(v => [id, v]))))
+  .then(res => {
+    for (const [id, v] of res) {
+      const d = v.list[0]
+      assert.strictEqual(v.list.length, 100, id)
+      assert(/^\d\d-\d\d 周.$/.test(d.day) && d.issue.length === G.GAMES[id].issueLen, id + ' ' + d.day + ' ' + d.issue)
+      assert(v.list.every((x, i) => !i || x.issue < v.list[i - 1].issue), id + ' 倒序')
+      assert.strictEqual(d.money.join(), MONEY[id], id + ' 奖金')
+    }
+    const n = calls.length
+    return D.load('ssq').then(() => {
+      assert.strictEqual(calls.length, n, '缓存命中不该再联网')
+      fail502 = true
+      return D.load('dlt', true).then(() => assert.fail('502 应该失败'), e => assert(/502/.test(e.message)))
+    }).then(() => {
+      fail502 = false
+      assert.strictEqual(store['draws.v3.dlt'].list.length, 100, '失败不能冲掉缓存')
+      sloppy = true
+      return D.load('plw', true).then(v => {
+        sloppy = false
+        assert(v.list.length === 100 && v.list[0].issue === res[3][1].list[0].issue, '后端不管 limit/排序时只留最新 100 期')
+        return D.byIssues('dlt', ['07056', '99999'])
+      }).then(b => {
+        assert.deepStrictEqual([b.list.length, b.list[0].issue, b.list[0].date, !!b.list[0].old, b.missing], [1, '07056', '2007-10-06', true, ['99999']], '批量查：保留前导零、按旧规、查不到的进 missing')
+        assert.strictEqual(calls[calls.length - 1], 'GET dlt?issues=07056,99999')
+        const issues = ROWS.plw.slice(0, 25).map(r => r.issue)
+        return D.byIssues('plw', issues).then(b2 => {
+          assert.strictEqual(b2.list.length, 25)
+          assert.strictEqual(calls.filter(c => c.startsWith('GET plw?issues=')).length, 2, '超过 20 个分两次查')
+        })
+      })
+    }).then(() => { // POST /check：请求体按文档，结果与本地一致
+      const t = { red: ['04', '1', '2', '4', '6', '2'], blue: ['0', '12'] }
+      const d = ROWS.qxc[0]
+      return D.check('qxc', d.issue, t).then(r => {
+        assert.strictEqual(calls[calls.length - 1], 'POST qxc/check')
+        const local = G.prize('qxc', t, G.GAMES.qxc.parse(Object.assign(API_SHAPE.qxc(d), { prizes: d.prizes })))
+        assert.strictEqual(r.totalMoney === null ? 0 : r.totalMoney, local.money)
+        assert.strictEqual(r.ticketCount, 4)
+      })
+    }).then(() => {
+      ledger(res)
+      console.log('ok：' + res.map(([id, v]) => `${G.GAMES[id].name} ${v.list[0].issue} ${G.text(id, v.list[0])}`).join('；'))
+    })
+  }).catch(e => { console.error(e); process.exit(1) })
 
 // 5. 记录结算 + 账本
 function ledger(res) {
@@ -143,20 +281,39 @@ function ledger(res) {
   store.records = [{ id: 1, issue: ssqD.issue, tickets: [{ red: ssqD.red, blue: ssqD.blue[0] }], source: 'pick', at: 1 }] // v1 旧格式
   R.add('ssq', ssqD.issue, [{ red: ssqD.red, blue: ssqD.blue }, { red: other, blue: [otherBlue] }, { red: other, blue: ssqD.blue }], 'manual')
   R.add('plw', plwD.issue, [{ red: plwD.red, blue: [] }], 'manual')
+  R.add('plw', plwD.issue, [{ red: plwD.red.map((x, i) => (i ? x : x + String((+x + 1) % 10))), blue: [] }], 'manual') // 复式：第 1 位多选一个数，2 注
   R.add('dlt', '99001', [{ red: ['01', '02', '03', '04', '05'], blue: ['01', '02'] }], 'pick') // 还没开奖
   R.add('dlt', '99001', [{ red: ['06', '07', '08', '09', '10'], blue: ['03', '04'] }], 'manual') // 同一期再记一笔
   G.IDS.forEach((id, i) => R.settle(id, res[i][1].list))
   const { rows, stats } = R.view(R.all())
-  assert.deepStrictEqual(rows.map(r => r.game), ['dlt', 'dlt', 'plw', 'ssq', 'ssq'])
+  assert.deepStrictEqual(rows.map(r => r.game), ['dlt', 'dlt', 'plw', 'plw', 'ssq', 'ssq'])
   rows.shift()
+  const fu = rows.splice(1, 1)[0]
+  assert(fu.multi && fu.n === 2 && fu.cost === 4 && fu.tickets[0].label === '复式' && fu.tickets[0].prize === '一等奖 ¥100000', '排列5 复式记录 ' + JSON.stringify(fu.tickets[0]))
   assert.deepStrictEqual(rows[2].tickets.map(t => t.prize), ['一等奖 浮动奖', '', '六等奖 ¥5'])
-  assert.strictEqual(rows[2].wonText, '中奖 ¥5 + 浮动奖')
+  assert.strictEqual(rows[2].wonText, '中奖 ¥5 + 待确认')
   assert.strictEqual(rows[3].tickets[0].prize, '一等奖 浮动奖', 'v1 旧记录也能兑')
-  assert.strictEqual(rows[3].wonText, '中大奖！以官方公告为准')
+  assert.strictEqual(rows[3].wonText, '中大奖！奖金以官方公告为准')
   assert.strictEqual(rows[1].tickets[0].prize, '一等奖 ¥100000')
   assert(rows[2].tickets[1].red.every(b => b.miss) && !rows[2].tickets[0].blue[0].miss)
   assert(!rows[0].draw && rows[0].tickets[0].red.every(b => !b.miss), '待开奖的号不算没中')
-  assert.deepStrictEqual(stats, { cost: 14, paid: 10, win: 5 + 100000, pending: 1, tickets: 7 }) // 同一期两笔只算 1 期待开奖
+  assert.deepStrictEqual(stats, { cost: 18, paid: 14, win: 5 + 2 * 100000, pending: 1, tickets: 9 }) // 同一期两笔只算 1 期待开奖
   R.remove(rows[0].id)
-  assert.strictEqual(R.all().length, 4)
+  assert.strictEqual(R.all().length, 5)
+  // 后端核奖结果优先；totalMoney 为 null 不按 0 入账
+  const v1 = R.all().filter(r => r.id === 1)[0]
+  R.setResult(v1.id, [{ ticketCount: 1, totalMoney: null, prizes: [{ level: 1, count: 1, money: null, totalMoney: null }] }])
+  let row = R.view(R.all()).rows.filter(r => r.id === 1)[0]
+  assert.deepStrictEqual([row.verified, row.tickets[0].prize, row.wonText], [true, '一等奖 奖金待确认', '中大奖！奖金以官方公告为准'])
+  R.setResult(v1.id, [{ ticketCount: 1, totalMoney: 6003455, prizes: [{ level: 1, count: 1, money: 6003455, totalMoney: 6003455 }] }])
+  row = R.view(R.all()).rows.filter(r => r.id === 1)[0]
+  assert.deepStrictEqual([row.tickets[0].prize, row.won], ['一等奖 ¥6003455', 6003455])
+  // 福运奖：只有双色球的第 7 级叫福运奖，大乐透第 7 级仍是七等奖
+  assert.deepStrictEqual([G.levelName('ssq', 7), G.levelName('ssq', 6), G.levelName('dlt', 7), G.levelName('qxc', 6)], ['福运奖', '六等奖', '七等奖', '六等奖'])
+  R.setResult(v1.id, [{ ticketCount: 1, totalMoney: 5, prizes: [{ level: 7, count: 1, money: 5, totalMoney: 5 }] }])
+  assert.strictEqual(R.view(R.all()).rows.filter(r => r.id === 1)[0].tickets[0].prize, '福运奖 ¥5')
+  store.records = R.all().concat({ id: 99, game: 'dlt', issue: '26138', source: 'pick', at: 1, tickets: [{ red: ['01', '02', '03', '04', '05'], blue: ['06', '08'] }],
+    draw: { red: ['05', '06', '08', '17', '19'], blue: ['06', '08'], money: [0, 0, 6666, 380, 200, 18, 7] } })
+  R.setResult(99, [{ ticketCount: 1, totalMoney: 7, prizes: [{ level: 7, count: 1, money: 7, totalMoney: 7 }] }])
+  assert.strictEqual(R.view(R.all()).rows.filter(r => r.id === 99)[0].tickets[0].prize, '七等奖 ¥7')
 }

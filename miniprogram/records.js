@@ -1,15 +1,22 @@
 // 购买记录 + 自动兑奖，全部存在微信本地（wx storage），不上传任何地方
-const { GAMES, NAMES, mark, level } = require('./games.js')
+const { GAMES, levelName, mark, bets, label, prize } = require('./games.js')
 
 const KEY = 'records'
 const all = () => wx.getStorageSync(KEY) || []
 const gameOf = r => r.game || 'ssq' // 最早的记录只有双色球，没存彩种
 
-// tickets: [{ red: [...], blue: [...] }]，source: 'pick' 机选 | 'manual' 自选
+// tickets: [{ red: [...], blue: [...] }]（单式或复式，格式见 games.js），source: 'pick' 机选 | 'manual' 自选
 function add(game, issue, tickets, source) {
   const list = all()
   const id = list.length ? Math.max(Date.now(), list[0].id + 1) : Date.now() // 同一毫秒加两条也不撞 id
   wx.setStorageSync(KEY, [{ id, game, issue, tickets, source, at: Date.now() }].concat(list))
+  return id
+}
+
+// 这组号还在「我的」里吗：有记录编号按编号查；旧版本没存编号，按彩种 + 期号 + 号码内容查
+function has(game, saved) {
+  return all().some(r => (saved.recordId ? r.id === saved.recordId
+    : gameOf(r) === game && r.issue === saved.issue && JSON.stringify(r.tickets) === JSON.stringify(saved.tickets)))
 }
 
 function remove(id) { wx.setStorageSync(KEY, all().filter(r => r.id !== id)) }
@@ -28,7 +35,24 @@ function settle(game, draws) {
   return list
 }
 
-// 给页面用：每注标出中没中和奖级，外加账本汇总
+// 后端核奖结果（每张票一个），以它为准；存下来以后不再请求
+function setResult(id, results) {
+  const list = all()
+  const r = list.filter(x => x.id === id)[0]
+  if (!r) return
+  r.result = results.map(x => ({ count: x.ticketCount, money: x.totalMoney, prizes: (x.prizes || []).map(p => ({ level: +p.level, count: p.count })) }))
+  wx.setStorageSync(KEY, list)
+}
+
+// 后端核奖 → 和本地 prize() 一样的 { money, big, text }；totalMoney 为 null = 中了但奖金待确认，不按 0 算
+function serverPrize(game, res) {
+  const parts = res.prizes.filter(p => p.count).sort((a, b) => a.level - b.level).map(p => levelName(game, p.level) + (p.count > 1 ? '×' + p.count : ''))
+  if (!parts.length) return { money: 0, big: false, text: '' }
+  if (res.money === null) return { money: 0, big: true, text: parts.join('、') + ' 奖金待确认' }
+  return { money: res.money, big: false, text: parts.join('、') + ' ¥' + res.money }
+}
+
+// 给页面用：每注标出中没中和奖级，外加账本汇总（有后端核奖结果就用它，没有就本地算）
 function view(list) {
   const stats = { cost: 0, paid: 0, win: 0, pending: 0, tickets: 0 }
   const waiting = {} // 待开奖按期算，同一期记了两笔只算一期
@@ -37,26 +61,27 @@ function view(list) {
     const d = r.draw
     let won = 0
     let big = false // 中了浮动奖（一、二等）：接口没给金额，以官方公告为准
-    const tickets = r.tickets.map(t => {
-      const lv = d ? level(game, t, d) : 0
-      const money = lv ? d.money[lv - 1] : 0
-      won += money
-      big = big || (lv > 0 && !money)
-      return Object.assign(mark(game, t, d), { prize: lv ? `${NAMES[lv]} ${money ? '¥' + money : '浮动奖'}` : '' })
+    const tickets = r.tickets.map((t, i) => {
+      const p = !d ? null : r.result ? serverPrize(game, r.result[i]) : prize(game, t, d)
+      if (p) { won += p.money; big = big || p.big }
+      const n = bets(game, t)
+      return Object.assign(mark(game, t, d), { prize: p ? p.text : '', multi: n > 1, label: label(game, t), bets: n, cost: n * 2 })
     })
-    const cost = r.tickets.length * 2
+    const n = r.tickets.reduce((sum, t) => sum + bets(game, t), 0) // 复式按实际注数算钱
+    const cost = n * 2
     const at = new Date(r.at)
     stats.cost += cost
-    stats.tickets += r.tickets.length
+    stats.tickets += n
     if (d) { stats.paid += cost; stats.win += won } else waiting[game + r.issue] = 1
     return {
-      wonText: big ? (won ? `中奖 ¥${won} + 浮动奖` : '中大奖！以官方公告为准') : won ? `中奖 ¥${won}` : '',
+      wonText: big ? (won ? `中奖 ¥${won} + 待确认` : '中大奖！奖金以官方公告为准') : won ? `中奖 ¥${won}` : '',
+      verified: !!r.result, // 后端已核奖
       id: r.id, game, name: GAMES[game].name, kind: GAMES[game].kind, issue: r.issue, source: r.source,
-      n: r.tickets.length, cost, tickets, draw: d && mark(game, d, null), won, at: `${at.getMonth() + 1}-${at.getDate()}`,
+      n, multi: tickets.some(t => t.multi), cost, tickets, draw: d && mark(game, d, null), won, at: `${at.getMonth() + 1}-${at.getDate()}`,
     }
   })
   stats.pending = Object.keys(waiting).length
   return { rows, stats }
 }
 
-module.exports = { all, gameOf, add, remove, settle, view }
+module.exports = { all, gameOf, add, has, remove, settle, setResult, view }

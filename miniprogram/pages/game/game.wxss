@@ -39,3 +39,34 @@
 
 .sign { display: block; margin: -8rpx 0 16rpx; color: var(--accent); font-size: 26rpx; }
 .note { margin: 40rpx 8rpx 0; line-height: 1.6; }
+
+/* 选号卡：单式 / 复式 */
+.pick-head { margin-top: 28rpx; }
+.presets { display: flex; flex-wrap: wrap; margin: 20rpx -8rpx 8rpx 0; }
+.preset {
+  margin: 0 12rpx 12rpx 0; padding: 0 20rpx; height: 64rpx; line-height: 64rpx; border-radius: 999rpx;
+  border: 2rpx solid var(--line); background: var(--card); font-size: 26rpx; color: var(--ink);
+}
+.preset.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+.step-row { display: flex; align-items: center; height: 96rpx; border-bottom: 1rpx solid var(--line); }
+.step-label { width: 160rpx; font-size: 30rpx; font-weight: 700; }
+.stepper { display: flex; align-items: center; border: 2rpx solid var(--line); border-radius: 12rpx; overflow: hidden; }
+.step-btn { width: 88rpx; height: 72rpx; line-height: 72rpx; text-align: center; font-size: 40rpx; color: var(--ink); background: var(--paper); }
+.step-btn.dis { color: var(--line); }
+.step-val { width: 96rpx; text-align: center; font-size: 36rpx; font-weight: 800; }
+.step-range { margin-left: auto; }
+
+.sum { margin-top: 24rpx; padding: 20rpx 24rpx; border-radius: 12rpx; background: var(--paper); }
+.sum-main { display: flex; justify-content: space-between; align-items: baseline; }
+.sum-label { font-size: 30rpx; font-weight: 700; }
+.sum-num { font-size: 34rpx; font-weight: 800; color: var(--accent); }
+.sum-how { display: block; margin-top: 6rpx; font-size: 24rpx; color: var(--muted); }
+.sum.warn .sum-num, .warn-text { color: var(--red); }
+.multi-note { display: block; margin-top: 16rpx; line-height: 1.5; }
+/* 投注金额：出码结果里最醒目的一行 */
+.cost-bar { display: flex; align-items: baseline; margin-top: 20rpx; padding: 16rpx 24rpx; border-radius: 12rpx; background: var(--paper); }
+.cost-label { font-size: 26rpx; font-weight: 700; }
+.cost-num { margin-left: 16rpx; font-size: 40rpx; font-weight: 800; color: var(--accent); }
+.cost-how { margin-left: auto; }
+.ticket .nums { flex: 1; }

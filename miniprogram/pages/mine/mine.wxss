@@ -20,4 +20,7 @@
 .prize { margin-left: auto; color: var(--red); font-size: 24rpx; font-weight: 700; white-space: nowrap; }
 
 .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8rpx; }
+.spend { font-size: 28rpx; font-weight: 800; }
 .note { margin: 32rpx 8rpx 0; line-height: 1.6; text-align: center; }
+.ticket-main { flex: 1; min-width: 0; }
+.prize-line { display: block; margin-top: 4rpx; color: var(--red); font-size: 24rpx; font-weight: 700; } /* 复式：各奖级几注 + 合计 */

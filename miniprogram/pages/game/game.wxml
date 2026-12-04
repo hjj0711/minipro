@@ -33,27 +33,73 @@
   </view>
 
   <view class="card">
-    <view class="card-head">
-      <text class="card-title">{{g.algo}}</text>
-      <text class="muted">注数 {{count}}</text>
+    <view class="seg">
+      <text class="seg-item {{mode === 'single' ? 'on' : ''}}" data-mode="single" bindtap="onMode" aria-role="tab" aria-selected="{{mode === 'single'}}">单式 · 多注</text>
+      <text class="seg-item {{mode === 'multi' ? 'on' : ''}}" data-mode="multi" bindtap="onMode" aria-role="tab" aria-selected="{{mode === 'multi'}}">复式</text>
     </view>
-    <slider min="1" max="16" value="{{count}}" activeColor="{{g.accent}}" block-size="24" bindchanging="onCount" bindchange="onCount" />
-    <button class="btn-primary" hover-class="pressed" bindtap="onPick">掐指一算 · 为第 {{next.issue}} 期出 {{count}} 注</button>
+
+    <block wx:if="{{mode === 'single'}}">
+      <view class="card-head pick-head">
+        <text class="card-title">{{g.algo}}</text>
+        <text class="muted">注数 {{count}} · ¥{{count * 2}}</text>
+      </view>
+      <slider min="1" max="16" value="{{count}}" activeColor="{{g.accent}}" block-size="24" bindchanging="onCount" bindchange="onCount" />
+      <button class="btn-primary" hover-class="pressed" bindtap="onPick">掐指一算 · 为第 {{next.issue}} 期出 {{count}} 注</button>
+    </block>
+
+    <block wx:else>
+      <view class="presets">
+        <text class="preset {{mf === p.f && mb === p.b ? 'on' : ''}}" wx:for="{{presets}}" wx:for-item="p" wx:key="label" data-f="{{p.f}}" data-b="{{p.b}}" bindtap="onPreset">{{p.label}} ¥{{p.cost}}</text>
+      </view>
+
+      <view class="step-row">
+        <text class="step-label">{{m.labels[0]}}</text>
+        <view class="stepper">
+          <text class="step-btn {{mf <= m.front[0] ? 'dis' : ''}}" data-k="mf" data-d="{{-1}}" bindtap="onStep" aria-role="button" aria-label="减少">−</text>
+          <text class="step-val">{{mf}}</text>
+          <text class="step-btn {{mf >= m.front[1] ? 'dis' : ''}}" data-k="mf" data-d="{{1}}" bindtap="onStep" aria-role="button" aria-label="增加">+</text>
+        </view>
+        <text class="muted step-range">{{m.front[0]}}–{{m.front[1]}} 个</text>
+      </view>
+      <view class="step-row" wx:if="{{m.hasBack}}">
+        <text class="step-label">{{m.labels[1]}}</text>
+        <view class="stepper">
+          <text class="step-btn {{mb <= m.back[0] ? 'dis' : ''}}" data-k="mb" data-d="{{-1}}" bindtap="onStep" aria-role="button" aria-label="减少">−</text>
+          <text class="step-val">{{mb}}</text>
+          <text class="step-btn {{mb >= m.back[1] ? 'dis' : ''}}" data-k="mb" data-d="{{1}}" bindtap="onStep" aria-role="button" aria-label="增加">+</text>
+        </view>
+        <text class="muted step-range">{{m.back[0]}}–{{m.back[1]}} 个</text>
+      </view>
+
+      <view class="sum {{mi.cost > 500 ? 'warn' : ''}}">
+        <view class="sum-main"><text class="sum-label">{{mi.label}}</text><text class="sum-num">{{mi.bets}} 注 · ¥{{mi.cost}}</text></view>
+        <text class="sum-how">{{mi.how}}</text>
+        <text class="sum-how warn-text" wx:if="{{mi.cost > 500}}">金额较大，量力而行。</text>
+      </view>
+      <text class="muted multi-note">{{m.note}}中奖概率随注数增加，每注期望不变。</text>
+
+      <button class="btn-primary" hover-class="pressed" bindtap="onPick">掐指一算 · 出 {{mi.label}}（¥{{mi.cost}}）</button>
+    </block>
   </view>
 
   <view class="card" id="result" wx:if="{{saved}}">
     <view class="card-head">
-      <text class="card-title">第 {{saved.issue}} 期 · {{saved.tickets.length}} 注</text>
+      <text class="card-title">第 {{saved.issue}} 期 · {{saved.label || saved.bets + ' 注'}}</text>
       <text class="muted">{{saved.at}} 出</text>
     </view>
     <text class="sign" wx:if="{{saved.sign}}">大师批注：{{saved.sign}}</text>
     <view class="ticket" wx:for="{{shown}}" wx:key="index" wx:for-item="t">
-      <text class="idx">{{index + 1}}</text>
+      <text class="idx" wx:if="{{!saved.label}}">{{index + 1}}</text>
       <template is="nums" data="{{...t, kind: g.kind}}" />
+    </view>
+    <view class="cost-bar">
+      <text class="cost-label">投注金额</text>
+      <text class="cost-num">¥{{saved.bets * 2}}</text>
+      <text class="muted cost-how">{{saved.bets}} 注 × 2 元</text>
     </view>
     <view class="btn-row">
       <button class="btn-plain" hover-class="pressed" bindtap="onCopy">复制全部</button>
-      <button class="btn-plain gold" hover-class="pressed" disabled="{{saved.bought}}" bindtap="onBuy">{{saved.bought ? '已记入「我的」' : '我买了，记一笔'}}</button>
+      <button class="btn-plain gold" hover-class="pressed" disabled="{{saved.bought}}" bindtap="onBuy">{{saved.bought ? '已记入「我的」' : '我买了 · ¥' + saved.bets * 2}}</button>
     </view>
   </view>
 

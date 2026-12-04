@@ -1,6 +1,10 @@
-// 往期 / 下期开奖。数据：自己的后端 malou.site（已在小程序 request 合法域名里），
-// 双色球来自福彩网公告，体彩三种来自体彩网；服务端缓存 60 秒。
-const { GAMES, pad } = require('./games.js')
+// 开奖数据，全部来自自己的后端 malou.site（已在小程序 request 合法域名里）：
+//   GET  /latest           四彩最新一期（带各奖级奖金），四个彩种页共用一份缓存
+//   GET  /:game/next       下一期期号和开奖时间（后端知道休市）；拿不到时本地按星期推算
+//   GET  /:game?issues=    批量查期号（我的 · 兑奖）
+//   GET  /:game?limit=100  往期列表
+//   POST /:game/check      复式核奖（我的 · 以后端结果为准）
+const { GAMES, IDS, pad, selection } = require('./games.js')
 
 const API = 'https://malou.site/api/lottery/'
 const BJ = 8 * 3600e3
@@ -29,9 +33,20 @@ function upcoming(id, latest, now = Date.now()) {
     issue = y > Math.floor(issue / 1000) ? y * 1000 + 1 : issue + 1
     missed++
   }
+  return { issue: String(issue).padStart(String(latest.issue).length, '0'), at, missed, text: when(at) }
+}
+
+function when(at) { // 「12月6日 周日 21:15」（北京时间）
   const d = new Date(at + BJ)
-  const time = `${pad(GAMES[id].at[0])}:${pad(GAMES[id].at[1])}`
-  return { issue: String(issue).padStart(String(latest.issue).length, '0'), at, missed, text: `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 周${WEEK[d.getUTCDay()]} ${time}` }
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 周${WEEK[d.getUTCDay()]} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+}
+
+// 下一期：优先用后端 /next（开奖时间还没过才算数），否则本地推算。missed = 已开奖但数据还没到的期数
+function nextInfo(id, latest, server, now = Date.now()) {
+  if (!server || server.at <= now) return upcoming(id, latest || GAMES[id].anchor, now)
+  const sameYear = latest && latest.issue.slice(0, -3) === server.issue.slice(0, -3)
+  const missed = sameYear ? Math.max(0, +server.issue - +latest.issue - 1) : 0
+  return { issue: server.issue, at: server.at, missed, text: when(server.at) }
 }
 
 function left(at, now = Date.now()) {
@@ -41,14 +56,18 @@ function left(at, now = Date.now()) {
   return d ? `${d} 天 ${h} 小时` : h ? `${h} 小时 ${m % 60} 分` : `${m} 分钟`
 }
 
-function get(url) { // 4xx/5xx（含 429 限流、上游超时）都当失败，页面退回缓存
+function req(url, body) { // 返回整个响应体；4xx/5xx（含 429 限流、422、503）都当失败，页面退回缓存或本地算
   return new Promise((resolve, reject) => wx.request({
     url,
+    method: body ? 'POST' : 'GET',
+    data: body,
+    header: { 'content-type': 'application/json' },
     timeout: 10000,
-    success: r => (r.statusCode === 200 && r.data && r.data.data ? resolve(r.data.data) : reject(new Error('HTTP ' + r.statusCode))),
+    success: r => (r.statusCode === 200 && r.data && r.data.data ? resolve(r.data) : reject(new Error('HTTP ' + r.statusCode))),
     fail: reject,
   }))
 }
+const get = url => req(url).then(b => b.data)
 
 const slim = (id, d) => Object.assign({ // → issue、date、day，加上 red、blue（数组）、money（各奖级单注奖金）
   issue: String(d.issue),
@@ -60,8 +79,56 @@ const fetchDraws = id => get(`${API}${id}?page=1&limit=100`)
   .then(rows => (rows.length ? rows : Promise.reject(new Error('empty'))))
   .then(rows => rows.map(d => slim(id, d)).sort((a, b) => (a.issue < b.issue ? 1 : -1)).slice(0, 100)) // 不全信 limit 和排序
 
-// 单查一期：给超出最近 100 期的旧记录兑奖用
-const one = (id, issue) => get(API + id + '/' + issue).then(d => slim(id, d))
+// 批量查期号（每次最多 20 个）→ { list, missing }
+function byIssues(id, issues) {
+  const chunks = []
+  for (let i = 0; i < issues.length; i += 20) chunks.push(issues.slice(i, i + 20))
+  return Promise.all(chunks.map(c => req(`${API}${id}?issues=${c.join(',')}`))).then(bs => ({
+    list: [].concat(...bs.map(b => b.data.map(d => slim(id, d)))),
+    missing: [].concat(...bs.map(b => b.missing || [])),
+  }))
+}
+
+// 复式核奖（单式也行）→ { ticketCount, totalMoney（null = 奖金待确认）, prizes: [{ level, count, money, totalMoney }] }
+const check = (id, issue, t) => req(`${API}${id}/check`, { issue, selection: selection(id, t) }).then(b => b.data)
+
+// 四彩最新：一份缓存四个彩种共用。10 分钟内拉过、或各彩种最新一期之后都还没到开奖时间，就不联网
+const LKEY = 'latest.v1'
+const cachedLatest = id => (wx.getStorageSync(LKEY) || { data: {} }).data[id] || null
+function latest(force) {
+  const c = wx.getStorageSync(LKEY) || null
+  const now = Date.now()
+  const quiet = c && IDS.every(id => !c.data[id] || nextDrawAfter(id, drawTime(id, c.data[id].date)) > now)
+  if (!force && c && (now - c.at < 10 * 60e3 || quiet)) return Promise.resolve(c.data)
+  return req(API + 'latest').then(b => {
+    const data = {}
+    IDS.forEach(id => { // 某彩种缺数据（null）就沿用旧缓存；旧数据不覆盖新缓存
+      const fresh = b.data[id] ? slim(id, b.data[id]) : null
+      const old = c && c.data[id]
+      data[id] = old && (!fresh || old.issue > fresh.issue) ? old : fresh
+    })
+    wx.setStorageSync(LKEY, { at: now, data })
+    return data
+  })
+}
+
+// 下一期：开奖时间没过就用缓存；失败后 5 分钟内不再请求（每 30 秒的倒计时会调它）
+const NKEY = id => 'next.v1.' + id
+const failedAt = {}
+const cachedNext = id => { const c = wx.getStorageSync(NKEY(id)); return c && c.at > Date.now() ? c : null }
+function next(id) {
+  const c = cachedNext(id)
+  if (c) return Promise.resolve(c)
+  if (Date.now() - (failedAt[id] || 0) < 5 * 60e3) return Promise.resolve(null)
+  return get(`${API}${id}/next`)
+    .then(d => {
+      const v = { issue: String(d.issue), at: Date.parse(d.drawTime) }
+      if (!(v.at > Date.now())) throw new Error('stale next')
+      wx.setStorageSync(NKEY(id), v)
+      return v
+    })
+    .catch(() => { failedAt[id] = Date.now(); return null }) // 503 排期未知等：退回本地推算
+}
 
 const key = id => 'draws.v3.' + id
 const cached = id => wx.getStorageSync(key(id)) || null
@@ -78,4 +145,4 @@ function load(id, force) {
   })
 }
 
-module.exports = { load, cached, one, upcoming, left }
+module.exports = { load, cached, latest, cachedLatest, next, cachedNext, nextInfo, byIssues, check, upcoming, left }
