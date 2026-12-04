@@ -33,10 +33,12 @@ function batch(k, make, key, total) {
 
 // levels：'前区中几个+后区中几个' → 奖级。球类按号码算，数字类按位置算
 // anchor：从没联网时推算下期用的一期已知开奖
+// theme：按名字和玩法定的主题（标题、印章字、强调色、导航栏），配色在 app.wxss / game.wxss，头图由 tools/art.py 生成
 const GAMES = {
   ssq: {
     name: '双色球', kind: 'balls', front: 6, back: 1, pool: [33, 16], issueLen: 7, days: [0, 2, 4], at: [21, 15],
     anchor: { issue: ssq.model.issue, date: ssq.model.date },
+    theme: { title: '双色球 · 红蓝问卦', seal: '阴阳', accent: '#B4232B', nav: ['#000000', '#F6F0E1'] }, // 双色 = 阴阳
     algo: '冷门出码',
     note: '玄学负责快乐，数学负责概率：冷门组合中奖概率不变，中大奖时分奖的人少；同批蓝球不重复，每期至少中一注的概率更高。理性购彩。',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '2+1': 6, '1+1': 6, '0+1': 6 },
@@ -49,6 +51,7 @@ const GAMES = {
   dlt: {
     name: '大乐透', kind: 'balls', front: 5, back: 2, pool: [35, 12], issueLen: 5, days: [1, 3, 6], at: [21, 25],
     anchor: { issue: '26138', date: '2026-12-02' },
+    theme: { title: '大乐透 · 招财进宝', seal: '招财', accent: '#9A5B06', nav: ['#000000', '#F8EFDD'] }, // 乐透 = 好彩头
     algo: '随机出码',
     note: '玄学负责快乐，数学负责概率：随机出码与任何选号方法中奖概率相同；同批后区组合不重复，每期至少中一注的概率更高。理性购彩。',
     // 2026 年 2 月新规：7 个奖级、13 个中奖条件（据媒体报道整理，以官方公告为准）
@@ -67,6 +70,7 @@ const GAMES = {
   qxc: {
     name: '七星彩', kind: 'digits', front: 6, back: 1, pool: [10, 15], issueLen: 5, days: [0, 2, 5], at: [21, 25],
     anchor: { issue: '26138', date: '2026-12-01' },
+    theme: { title: '七星彩 · 北斗观星', seal: '观星', accent: '#4338CA', nav: ['#ffffff', '#0B1026'] }, // 7 个号 = 北斗七星
     algo: '随机出码',
     note: '玄学负责快乐，数学负责概率：随机出码与任何选号方法中奖概率相同；后区单中也有六等奖，同批后区不重复，每期至少中一注的概率更高。理性购彩。',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '3+0': 6, '2+1': 6, '1+1': 6, '0+1': 6 },
@@ -79,6 +83,7 @@ const GAMES = {
   plw: {
     name: '排列5', kind: 'digits', front: 5, back: 0, pool: [10, 0], issueLen: 5, days: [0, 1, 2, 3, 4, 5, 6], at: [21, 25],
     anchor: { issue: '26323', date: '2026-12-03' },
+    theme: { title: '排列5 · 五行排盘', seal: '五行', accent: '#0F766E', nav: ['#000000', '#EEF3EA'] }, // 5 位 = 木火土金水
     algo: '随机出码',
     note: '排列5 是固定奖金、不分奖，选什么号中奖概率和奖金都一样，随机即可；同批不重复。理性购彩。',
     levels: { '5+0': 1 },

@@ -19,7 +19,7 @@
     <text class="muted empty-tip">在各彩种页出号后点「我买了」，或手动录入自己的号码</text>
   </view>
 
-  <view class="card" wx:for="{{rows}}" wx:key="id" wx:for-item="r">
+  <view class="card theme-{{r.game}}" wx:for="{{rows}}" wx:key="id" wx:for-item="r">
     <view class="card-head">
       <view>
         <text class="card-title">{{r.name}} 第 {{r.issue}} 期</text>

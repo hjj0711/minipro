@@ -4,13 +4,14 @@ const draws = require('../../draws.js')
 const rows = (id, list) => list.map(d => Object.assign({ issue: d.issue, day: d.day }, mark(id, d, null)))
 
 Page({
-  data: { status: 'loading', list: [], kind: 'balls', skel: [] },
+  data: { status: 'loading', list: [], id: 'ssq', kind: 'balls', skel: [] },
 
   onLoad(q) {
     this.id = q.game || 'ssq'
     const g = GAMES[this.id]
     wx.setNavigationBarTitle({ title: g.name + ' · 往期开奖' })
-    this.setData({ kind: g.kind, skel: range(g.front + g.back, 0) })
+    wx.setNavigationBarColor({ frontColor: g.theme.nav[0], backgroundColor: g.theme.nav[1] })
+    this.setData({ id: this.id, kind: g.kind, skel: range(g.front + g.back, 0) })
     const c = draws.cached(this.id)
     if (c) this.setData({ status: 'ok', list: rows(this.id, c.list) })
     this.refresh()

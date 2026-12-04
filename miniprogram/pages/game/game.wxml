@@ -1,13 +1,15 @@
 <!-- 四个彩种 tab 共用，各 tab 页 include 本文件；模板在本文件 import（import 作用域按文件算） -->
 <import src="/pages/common/nums.wxml" />
-<view class="page">
+<view class="page theme-{{g.id}}">
   <view class="hero">
-    <text class="taiji" aria-hidden="true">☯</text>
-    <view class="hero-top"><text class="seal">天机</text><text class="hero-label">{{g.name}} · 下期开奖</text></view>
-    <text class="hero-issue">第 {{next.issue}} 期</text>
-    <text class="hero-time">{{next.text}} · <text class="hero-left">还有 {{next.left}}</text></text>
-    <view class="qian" hover-class="pressed" bindtap="onSign" aria-role="button" aria-label="再求一签">
-      <text class="qian-tag">签</text><text>{{sign}}</text>
+    <image class="hero-art" src="/images/{{g.id}}.png" mode="aspectFit" aria-hidden="true" />
+    <view class="hero-body">
+      <view class="hero-top"><text class="seal">{{g.seal}}</text><text class="hero-label">{{g.name}} · 下期开奖</text></view>
+      <text class="hero-issue">第 {{next.issue}} 期</text>
+      <text class="hero-time">{{next.text}} · <text class="hero-left">还有 {{next.left}}</text></text>
+      <view class="qian" hover-class="pressed" bindtap="onSign" aria-role="button" aria-label="再求一签">
+        <text class="qian-tag">签</text><text>{{sign}}</text>
+      </view>
     </view>
   </view>
 
@@ -35,7 +37,7 @@
       <text class="card-title">{{g.algo}}</text>
       <text class="muted">注数 {{count}}</text>
     </view>
-    <slider min="1" max="16" value="{{count}}" activeColor="#1F1B16" block-size="24" bindchanging="onCount" bindchange="onCount" />
+    <slider min="1" max="16" value="{{count}}" activeColor="{{g.accent}}" block-size="24" bindchanging="onCount" bindchange="onCount" />
     <button class="btn-primary" hover-class="pressed" bindtap="onPick">掐指一算 · 为第 {{next.issue}} 期出 {{count}} 注</button>
   </view>
 

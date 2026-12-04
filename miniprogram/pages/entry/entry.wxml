@@ -1,5 +1,5 @@
 <import src="/pages/common/nums.wxml" />
-<view class="page">
+<view class="page theme-{{id}}">
   <view class="seg">
     <text class="seg-item {{t.id === id ? 'on' : ''}}" wx:for="{{tabs}}" wx:key="id" wx:for-item="t" data-id="{{t.id}}" bindtap="onGame" aria-role="tab" aria-selected="{{t.id === id}}">{{t.name}}</text>
   </view>

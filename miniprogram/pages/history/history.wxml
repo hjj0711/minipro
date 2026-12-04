@@ -1,5 +1,5 @@
 <import src="/pages/common/nums.wxml" />
-<view class="page">
+<view class="page theme-{{id}}">
   <view class="card list">
     <block wx:if="{{status === 'loading'}}">
       <view class="row" wx:for="{{[0, 1, 2, 3, 4, 5, 6, 7]}}" wx:key="*this">

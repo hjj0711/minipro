@@ -1,33 +1,41 @@
+/* 头图主题：每个彩种一套（头图 images/<彩种>.png 由 tools/art.py 画） */
+.theme-ssq { --hero-bg: linear-gradient(135deg, #FFF4F1 0%, #FFFDF7 50%, #EEF1FD 100%); --hero-fg: #1F1B16; --hero-sub: #6B5E4B; --hero-accent: #B4232B; --hero-line: #E7DCC3; --qian-bg: rgba(255, 253, 247, .75); --art-opacity: .28; }
+.theme-dlt { --hero-bg: linear-gradient(135deg, #FFF9EC 0%, #FCE7BE 100%); --hero-fg: #1F1B16; --hero-sub: #6B5E4B; --hero-accent: #854D0E; --hero-line: #EBCB8B; --qian-bg: rgba(255, 249, 236, .8); --art-opacity: .55; }
+.theme-qxc { --hero-bg: linear-gradient(160deg, #0B1026 0%, #1E1B4B 100%); --hero-fg: #F8FAFC; --hero-sub: #C7D2FE; --hero-accent: #FBBF24; --hero-line: rgba(199, 210, 254, .35); --qian-bg: rgba(11, 16, 38, .55); --art-opacity: 1; }
+.theme-plw { --hero-bg: linear-gradient(135deg, #F1F8F2 0%, #FBF7EA 100%); --hero-fg: #1F1B16; --hero-sub: #6B5E4B; --hero-accent: #0F766E; --hero-line: #CFE0D2; --qian-bg: rgba(241, 248, 242, .8); --art-opacity: .45; }
+
 .hero {
-  position: relative; overflow: hidden; display: flex; flex-direction: column;
-  padding: 36rpx 32rpx 32rpx; border-radius: 16rpx; background: var(--card); border: 1rpx solid var(--line);
+  position: relative; overflow: hidden; padding: 36rpx 32rpx 32rpx; border-radius: 16rpx;
+  background: var(--hero-bg); color: var(--hero-fg); border: 1rpx solid var(--line);
 }
-.taiji { position: absolute; right: -40rpx; top: -60rpx; font-size: 280rpx; line-height: 1; color: var(--ink); opacity: .06; }
+.hero-art { position: absolute; right: -56rpx; top: -48rpx; width: 360rpx; height: 360rpx; opacity: var(--art-opacity); }
+.hero-body { position: relative; display: flex; flex-direction: column; } /* 压在头图上面 */
 .hero-top { display: flex; align-items: center; }
 .seal {
-  padding: 4rpx 10rpx; border: 3rpx solid var(--red); border-radius: 6rpx; color: var(--red);
+  padding: 4rpx 10rpx; border: 3rpx solid var(--hero-accent); border-radius: 6rpx; color: var(--hero-accent);
   font-size: 24rpx; font-weight: 700; letter-spacing: 4rpx; transform: rotate(-8deg); margin-right: 16rpx;
 }
-.hero-label { font-size: 26rpx; color: var(--muted); letter-spacing: 4rpx; }
+.hero-label { font-size: 26rpx; color: var(--hero-sub); letter-spacing: 4rpx; }
 .hero-issue { font-size: 56rpx; font-weight: 800; margin-top: 16rpx; }
 .hero-time { font-size: 28rpx; margin-top: 8rpx; }
-.hero-left { color: var(--gold); font-weight: 700; }
+.hero-left { color: var(--hero-accent); font-weight: 700; }
 
 .qian {
   display: flex; align-items: center; min-height: 88rpx; margin-top: 24rpx; padding: 0 20rpx;
-  border: 2rpx dashed var(--line); border-radius: 12rpx; font-size: 26rpx; line-height: 1.5;
+  border: 2rpx dashed var(--hero-line); border-radius: 12rpx; background: var(--qian-bg); font-size: 26rpx; line-height: 1.5;
 }
 .qian-tag {
   flex-shrink: 0; width: 44rpx; height: 44rpx; line-height: 44rpx; margin-right: 16rpx; border-radius: 50%;
   background: var(--ink); color: #F2C94C; font-size: 24rpx; text-align: center;
 }
+.theme-qxc .qian-tag { background: #FBBF24; color: #1E1B4B; }
 
 .tip { margin-top: 16rpx; }
 .link {
   display: flex; justify-content: space-between; align-items: center; height: 88rpx; margin-top: 24rpx;
-  border-top: 1rpx solid var(--line); font-size: 28rpx; color: var(--gold);
+  border-top: 1rpx solid var(--line); font-size: 28rpx; color: var(--accent);
 }
 .chev { font-size: 40rpx; color: var(--muted); }
 
-.sign { display: block; margin: -8rpx 0 16rpx; color: var(--gold); font-size: 26rpx; }
+.sign { display: block; margin: -8rpx 0 16rpx; color: var(--accent); font-size: 26rpx; }
 .note { margin: 40rpx 8rpx 0; line-height: 1.6; }

@@ -19,9 +19,12 @@ const SIGNS = [
   '今日运势：中奖前请先买票。',
   '若中头奖，记得回来还愿。',
 ]
-const EXTRA = {
-  ssq: ['号码不分冷热，奖金才分厚薄。', '紫气东来：冷门号，中了分奖的人少。', '贫道算不出头奖，但算得出你分得多。', '夜观星象：头奖概率依旧是 1/17,721,088。'],
-  plw: ['排列5 不分奖，大师也没法帮你少分。'],
+const EXTRA = { // 各彩种主题签
+  ssq: ['号码不分冷热，奖金才分厚薄。', '紫气东来：冷门号，中了分奖的人少。', '贫道算不出头奖，但算得出你分得多。',
+    '夜观星象：头奖概率依旧是 1/17,721,088。', '红蓝相生，阴阳调和，概率照旧。'],
+  dlt: ['招财进宝：铜钱叮当响，概率不声张。', '大乐透，乐在其中，透在钱包。', '财神说：后区错开，雨露均沾。'],
+  qxc: ['北斗七星对七个号，星星不保证中奖。', '夜观北斗：斗柄指向理性购彩。', '七星连珠是天象，七位全中是运气。'],
+  plw: ['排列5 不分奖，大师也没法帮你少分。', '五行俱全，概率不全。', '金木水火土，排来排去都是十万分之一。'],
 }
 
 module.exports = id => {
@@ -33,13 +36,13 @@ module.exports = id => {
 
   return {
     data: {
-      g: { id, name: g.name, kind: g.kind, algo: g.algo, note: g.note },
+      g: { id, name: g.name, kind: g.kind, algo: g.algo, note: g.note, seal: g.theme.seal, accent: g.theme.accent },
       skel: range(g.front + g.back, 0),
       status: 'loading', latest: null, next: null, count: id === 'plw' ? 5 : 10, saved: null, shown: [], sign: sign(),
     },
 
     onLoad() {
-      wx.setNavigationBarTitle({ title: g.name })
+      wx.setNavigationBarTitle({ title: g.theme.title })
       const c = draws.cached(id)
       this.list = c && c.list
       const saved = wx.getStorageSync(KEY) || null
@@ -47,6 +50,7 @@ module.exports = id => {
     },
 
     onShow() { // tab 页不会销毁：每次显示都刷新倒计时，并拉新开奖（draws.load 自带节流，没新开奖不联网）
+      wx.setNavigationBarColor({ frontColor: g.theme.nav[0], backgroundColor: g.theme.nav[1] })
       this.render()
       this.refresh()
     },

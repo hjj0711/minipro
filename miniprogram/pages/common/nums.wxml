@@ -1,7 +1,7 @@
 <!-- 一注号码：red / blue 是 [{ n, miss }]，kind 是 balls | digits。用法：<template is="nums" data="{{...t, kind: g.kind}}" /> -->
 <template name="nums">
   <view class="nums {{kind}}">
-    <text class="num red {{item.miss ? 'miss' : ''}}" wx:for="{{red}}" wx:key="index">{{item.n}}</text>
+    <text class="num red {{item.miss ? 'miss' : 'on p' + index}}" wx:for="{{red}}" wx:key="index">{{item.n}}</text>
     <text class="num blue {{item.miss ? 'miss' : ''}} {{index ? '' : 'gap'}}" wx:for="{{blue}}" wx:key="index">{{item.n}}</text>
   </view>
 </template>
