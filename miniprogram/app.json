@@ -1,11 +1,27 @@
 {
-  "pages": ["pages/index/index", "pages/history/history"],
+  "pages": [
+    "pages/ssq/ssq", "pages/dlt/dlt", "pages/qxc/qxc", "pages/plw/plw", "pages/mine/mine",
+    "pages/history/history", "pages/entry/entry"
+  ],
   "window": {
-    "navigationBarTitleText": "双色球冷门出码",
-    "navigationBarBackgroundColor": "#DC2626",
-    "navigationBarTextStyle": "white",
-    "backgroundColor": "#FEF2F2",
+    "navigationBarTitleText": "冷门出码",
+    "navigationBarBackgroundColor": "#F6F0E1",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F6F0E1",
     "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#6B5E4B",
+    "selectedColor": "#1F1B16",
+    "backgroundColor": "#FFFDF7",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/ssq/ssq", "text": "双色球", "iconPath": "icons/ssq.png", "selectedIconPath": "icons/ssq-on.png" },
+      { "pagePath": "pages/dlt/dlt", "text": "大乐透", "iconPath": "icons/dlt.png", "selectedIconPath": "icons/dlt-on.png" },
+      { "pagePath": "pages/qxc/qxc", "text": "七星彩", "iconPath": "icons/qxc.png", "selectedIconPath": "icons/qxc-on.png" },
+      { "pagePath": "pages/plw/plw", "text": "排列5", "iconPath": "icons/plw.png", "selectedIconPath": "icons/plw-on.png" },
+      { "pagePath": "pages/mine/mine", "text": "我的", "iconPath": "icons/mine.png", "selectedIconPath": "icons/mine-on.png" }
+    ]
   },
   "style": "v2"
 }

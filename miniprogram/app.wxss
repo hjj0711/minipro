@@ -1,39 +1,56 @@
-/* 设计系统：ui-ux-pro-max（Minimalism & Swiss，红 #DC2626 + 蓝 #1E40AF）+ 微信规范（rpx、系统字体、热区 ≥ 88rpx、字号 ≥ 24rpx） */
+/* 设计系统：玄学纸墨风 = ui-ux-pro-max 的 Paper/E-ink（宣纸底 + 墨字）+ 金色点缀；红只留给红球和朱砂印
+   微信规范：rpx、系统字体、热区 ≥ 88rpx、字号 ≥ 24rpx */
 page {
-  --primary: #DC2626;
-  --accent: #1E40AF;
-  --bg: #FEF2F2;
-  --fg: #450A0A;
-  --muted: #475569;
-  --line: #FECACA;
-  background: var(--bg);
-  color: var(--fg);
+  --ink: #1F1B16;
+  --paper: #F6F0E1;
+  --card: #FFFDF7;
+  --gold: #A16207;
+  --muted: #6B5E4B;
+  --line: #E7DCC3;
+  --red: #D7362B;
+  --blue: #1E40AF;
+  background: var(--paper);
+  color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-.page { padding: 24rpx 24rpx calc(48rpx + env(safe-area-inset-bottom)); }
-.card { background: #fff; border-radius: 16rpx; padding: 32rpx; margin-top: 24rpx; }
+.page { padding: 24rpx 24rpx 48rpx; } /* tab 页的底部安全区由 tabBar 负责 */
+.card { background: var(--card); border: 1rpx solid var(--line); border-radius: 16rpx; padding: 32rpx; margin-top: 24rpx; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24rpx; }
 .card-title { font-size: 32rpx; font-weight: 700; }
 .muted { color: var(--muted); font-size: 24rpx; }
 
-.balls { display: flex; align-items: center; }
-.ball {
+/* 号码（模板 pages/common/nums.wxml）：球类是圆球，数字类是方块；前区红/墨、后区蓝 */
+.nums { display: flex; align-items: center; }
+.num {
   width: 60rpx; height: 60rpx; line-height: 60rpx; margin-right: 12rpx; border-radius: 50%;
   text-align: center; color: #fff; font-size: 28rpx; font-weight: 700; flex-shrink: 0;
 }
-.red { background: var(--primary); }
-.blue { background: var(--accent); margin-left: 12rpx; }
+.num.red { background: var(--red); }
+.num.blue { background: var(--blue); }
+.num.gap { margin-left: 12rpx; }
+.digits .num { border-radius: 10rpx; }
+.digits .num.red { background: var(--ink); }
+.nums .num.miss { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 2rpx var(--line); } /* 开奖后没中 */
+.num.red.off { background: transparent; color: var(--red); box-shadow: inset 0 0 0 2rpx var(--red); } /* 选号盘未选 */
+.num.blue.off { background: transparent; color: var(--blue); box-shadow: inset 0 0 0 2rpx var(--blue); }
+.ticket { display: flex; align-items: center; padding: 14rpx 0; border-bottom: 1rpx solid var(--line); }
+.idx { width: 44rpx; color: var(--muted); font-size: 24rpx; flex-shrink: 0; }
 
 /* 微信规范：一个页面只有一个主按钮，其余用次按钮 */
 button.btn-primary, button.btn-plain { width: 100% !important; height: 88rpx; line-height: 88rpx; padding: 0; border-radius: 12rpx; font-size: 32rpx; }
-button.btn-primary { background: var(--primary); color: #fff; font-weight: 700; margin-top: 32rpx; }
-button.btn-plain { background: #fff; color: var(--primary); border: 2rpx solid var(--line); margin-top: 24rpx; font-size: 28rpx; }
+button.btn-primary { background: var(--ink); color: #F2C94C; font-weight: 700; margin-top: 32rpx; letter-spacing: 2rpx; }
+button.btn-plain { background: var(--card); color: var(--ink); border: 2rpx solid var(--line); margin-top: 24rpx; font-size: 28rpx; }
 button.btn-primary::after, button.btn-plain::after { border: none; }
+.btn-row { display: flex; margin-top: 24rpx; }
+.btn-row button.btn-plain { width: auto !important; flex: 1; margin: 0; }
+.btn-row button + button { margin-left: 16rpx; }
+button.btn-plain.gold { color: var(--gold); border-color: var(--gold); }
 .pressed { opacity: .8; }
+.link-text { display: inline-block; line-height: 88rpx; padding: 0 16rpx; font-size: 26rpx; color: var(--muted); }
 
-.sk { background: #F0F0F0; animation: breathe 1.2s ease-in-out infinite; }
+.sk { background: #EFE7D4; animation: breathe 1.2s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 

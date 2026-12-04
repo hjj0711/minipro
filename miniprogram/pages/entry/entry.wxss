@@ -1,0 +1,20 @@
+.page { padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); } /* 非 tab 页，自己让出底部安全区 */
+
+.seg { display: flex; background: var(--card); border: 1rpx solid var(--line); border-radius: 12rpx; padding: 6rpx; }
+.seg-item { flex: 1; height: 76rpx; line-height: 76rpx; text-align: center; border-radius: 8rpx; font-size: 28rpx; color: var(--muted); }
+.seg-item.on { background: var(--ink); color: #F2C94C; font-weight: 700; }
+
+.field {
+  height: 88rpx; padding: 0 24rpx; border: 2rpx solid var(--line); border-radius: 12rpx;
+  font-size: 36rpx; font-weight: 700; letter-spacing: 4rpx;
+}
+.digits-in { letter-spacing: 16rpx; }
+.sub { margin: 24rpx 0 12rpx; }
+
+.grid { display: flex; flex-wrap: wrap; }
+.cell { width: 14.28%; height: 88rpx; display: flex; align-items: center; justify-content: center; } /* 热区 ≥ 88rpx */
+.cell .num { width: 64rpx; height: 64rpx; line-height: 64rpx; margin: 0; }
+
+.ticket .num { width: 52rpx; height: 52rpx; line-height: 52rpx; margin-right: 10rpx; font-size: 26rpx; }
+.ticket .num.gap { margin-left: 10rpx; }
+.del { margin-left: auto; }

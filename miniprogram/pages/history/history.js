@@ -1,11 +1,18 @@
+const { GAMES, mark, range } = require('../../games.js')
 const draws = require('../../draws.js')
 
-Page({
-  data: { status: 'loading', list: [] },
+const rows = (id, list) => list.map(d => Object.assign({ issue: d.issue, day: d.day }, mark(id, d, null)))
 
-  onLoad() {
-    const c = draws.cached()
-    if (c) this.setData({ status: 'ok', list: c.list })
+Page({
+  data: { status: 'loading', list: [], kind: 'balls', skel: [] },
+
+  onLoad(q) {
+    this.id = q.game || 'ssq'
+    const g = GAMES[this.id]
+    wx.setNavigationBarTitle({ title: g.name + ' · 往期开奖' })
+    this.setData({ kind: g.kind, skel: range(g.front + g.back, 0) })
+    const c = draws.cached(this.id)
+    if (c) this.setData({ status: 'ok', list: rows(this.id, c.list) })
     this.refresh()
   },
 
@@ -17,8 +24,8 @@ Page({
   },
 
   refresh(force) {
-    return draws.load(force)
-      .then(v => this.setData({ status: 'ok', list: v.list }))
+    return draws.load(this.id, force)
+      .then(v => this.setData({ status: 'ok', list: rows(this.id, v.list) }))
       .catch(() => {
         if (this.data.list.length) wx.showToast({ title: '网络异常，显示缓存', icon: 'none' })
         else this.setData({ status: 'error' })

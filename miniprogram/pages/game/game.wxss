@@ -1,0 +1,33 @@
+.hero {
+  position: relative; overflow: hidden; display: flex; flex-direction: column;
+  padding: 36rpx 32rpx 32rpx; border-radius: 16rpx; background: var(--card); border: 1rpx solid var(--line);
+}
+.taiji { position: absolute; right: -40rpx; top: -60rpx; font-size: 280rpx; line-height: 1; color: var(--ink); opacity: .06; }
+.hero-top { display: flex; align-items: center; }
+.seal {
+  padding: 4rpx 10rpx; border: 3rpx solid var(--red); border-radius: 6rpx; color: var(--red);
+  font-size: 24rpx; font-weight: 700; letter-spacing: 4rpx; transform: rotate(-8deg); margin-right: 16rpx;
+}
+.hero-label { font-size: 26rpx; color: var(--muted); letter-spacing: 4rpx; }
+.hero-issue { font-size: 56rpx; font-weight: 800; margin-top: 16rpx; }
+.hero-time { font-size: 28rpx; margin-top: 8rpx; }
+.hero-left { color: var(--gold); font-weight: 700; }
+
+.qian {
+  display: flex; align-items: center; min-height: 88rpx; margin-top: 24rpx; padding: 0 20rpx;
+  border: 2rpx dashed var(--line); border-radius: 12rpx; font-size: 26rpx; line-height: 1.5;
+}
+.qian-tag {
+  flex-shrink: 0; width: 44rpx; height: 44rpx; line-height: 44rpx; margin-right: 16rpx; border-radius: 50%;
+  background: var(--ink); color: #F2C94C; font-size: 24rpx; text-align: center;
+}
+
+.tip { margin-top: 16rpx; }
+.link {
+  display: flex; justify-content: space-between; align-items: center; height: 88rpx; margin-top: 24rpx;
+  border-top: 1rpx solid var(--line); font-size: 28rpx; color: var(--gold);
+}
+.chev { font-size: 40rpx; color: var(--muted); }
+
+.sign { display: block; margin: -8rpx 0 16rpx; color: var(--gold); font-size: 26rpx; }
+.note { margin: 40rpx 8rpx 0; line-height: 1.6; }

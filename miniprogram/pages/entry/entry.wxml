@@ -1,0 +1,66 @@
+<import src="/pages/common/nums.wxml" />
+<view class="page">
+  <view class="seg">
+    <text class="seg-item {{t.id === id ? 'on' : ''}}" wx:for="{{tabs}}" wx:key="id" wx:for-item="t" data-id="{{t.id}}" bindtap="onGame" aria-role="tab" aria-selected="{{t.id === id}}">{{t.name}}</text>
+  </view>
+
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">期号</text>
+      <text class="muted">默认下一期，可改</text>
+    </view>
+    <input class="field" type="number" maxlength="7" value="{{issue}}" bindinput="onIssue" />
+  </view>
+
+  <block wx:if="{{g.kind === 'balls'}}">
+    <view class="card">
+      <view class="card-head">
+        <text class="card-title">前区</text>
+        <text class="muted">已选 {{redCount}}/{{g.front}}</text>
+      </view>
+      <view class="grid">
+        <view class="cell" wx:for="{{reds}}" wx:key="n" data-i="{{index}}" bindtap="onRed" aria-role="checkbox" aria-checked="{{item.on}}">
+          <text class="num red {{item.on ? '' : 'off'}}">{{item.n}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="card">
+      <view class="card-head">
+        <text class="card-title">后区</text>
+        <text class="muted">已选 {{blueCount}}/{{g.back}}</text>
+      </view>
+      <view class="grid">
+        <view class="cell" wx:for="{{blues}}" wx:key="n" data-i="{{index}}" bindtap="onBlue" aria-role="checkbox" aria-checked="{{item.on}}">
+          <text class="num blue {{item.on ? '' : 'off'}}">{{item.n}}</text>
+        </view>
+      </view>
+      <button class="btn-plain" hover-class="pressed" bindtap="onAdd">加入这一注，继续选下一注</button>
+    </view>
+  </block>
+
+  <view class="card" wx:else>
+    <view class="card-head">
+      <text class="card-title">号码</text>
+      <text class="muted">按位置从左到右</text>
+    </view>
+    <input class="field digits-in" type="number" maxlength="{{g.front}}" value="{{digitsText}}" placeholder="{{g.front}} 位数字" bindinput="onDigits" />
+    <block wx:if="{{g.back}}">
+      <view class="muted sub">后区（0–{{g.backMax}}）</view>
+      <input class="field" type="number" maxlength="2" value="{{backText}}" placeholder="0–{{g.backMax}}" bindinput="onBack" />
+    </block>
+    <button class="btn-plain" hover-class="pressed" bindtap="onAdd">加入这一注，继续输入下一注</button>
+  </view>
+
+  <view class="card" wx:if="{{list.length}}">
+    <view class="card-head">
+      <text class="card-title">待保存 {{list.length}} 注</text>
+      <text class="muted">¥{{list.length * 2}}</text>
+    </view>
+    <view class="ticket" wx:for="{{shown}}" wx:key="index" wx:for-item="t">
+      <template is="nums" data="{{...t, kind: g.kind}}" />
+      <text class="link-text del" hover-class="pressed" data-i="{{index}}" bindtap="onDel">删除</text>
+    </view>
+  </view>
+
+  <button class="btn-primary" hover-class="pressed" bindtap="onSave">保存记录</button>
+</view>

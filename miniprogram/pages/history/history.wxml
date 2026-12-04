@@ -1,9 +1,10 @@
+<import src="/pages/common/nums.wxml" />
 <view class="page">
   <view class="card list">
     <block wx:if="{{status === 'loading'}}">
       <view class="row" wx:for="{{[0, 1, 2, 3, 4, 5, 6, 7]}}" wx:key="*this">
         <view class="meta"><view class="sk bar" /><view class="sk bar short" /></view>
-        <view class="balls"><view class="ball sk" wx:for="{{[0, 1, 2, 3, 4, 5, 6]}}" wx:key="*this" /></view>
+        <view class="nums {{kind}}"><view class="num sk" wx:for="{{skel}}" wx:key="*this" /></view>
       </view>
     </block>
 
@@ -18,16 +19,13 @@
           <text class="issue">{{item.issue}}</text>
           <text class="muted">{{item.day}}</text>
         </view>
-        <view class="balls">
-          <text class="ball red" wx:for="{{item.red}}" wx:for-item="n" wx:key="*this">{{n}}</text>
-          <text class="ball blue">{{item.blue}}</text>
-        </view>
+        <template is="nums" data="{{...item, kind: kind}}" />
       </view>
     </block>
   </view>
 
   <view class="muted end" wx:if="{{status === 'ok'}}">
     <view>已显示最近 {{list.length}} 期 · 下拉刷新</view>
-    <view>数据来自 GitHub terry2010/china-lottery-caipiao-data</view>
+    <view>数据来自中国福彩网、中国体彩网公告</view>
   </view>
 </view>

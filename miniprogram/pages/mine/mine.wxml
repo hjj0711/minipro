@@ -1,0 +1,50 @@
+<import src="/pages/common/nums.wxml" />
+<view class="page">
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">理性账本</text>
+      <text class="muted">{{stats.tickets}} 注{{stats.pending ? ' · ' + stats.pending + ' 期待开奖' : ''}}</text>
+    </view>
+    <view class="stats">
+      <view class="stat"><text class="num-big">¥{{stats.cost}}</text><text class="muted">累计投入</text></view>
+      <view class="stat"><text class="num-big gold">¥{{stats.win}}</text><text class="muted">累计中奖</text></view>
+      <view class="stat"><text class="num-big">{{stats.rate}}</text><text class="muted">已开奖回报</text></view>
+    </view>
+    <text class="muted quip" wx:if="{{quip}}">{{quip}}</text>
+    <button class="btn-primary" hover-class="pressed" bindtap="onEntry">手动录入号码</button>
+  </view>
+
+  <view wx:if="{{!rows.length}}" class="card state">
+    <text class="card-title">还没有购买记录</text>
+    <text class="muted empty-tip">在各彩种页出号后点「我买了」，或手动录入自己的号码</text>
+  </view>
+
+  <view class="card" wx:for="{{rows}}" wx:key="id" wx:for-item="r">
+    <view class="card-head">
+      <view>
+        <text class="card-title">{{r.name}} 第 {{r.issue}} 期</text>
+        <text class="chip">{{r.source === 'manual' ? '自选' : '机选'}}</text>
+      </view>
+      <text wx:if="{{!r.draw}}" class="muted">待开奖</text>
+      <text wx:elif="{{r.wonText}}" class="won">{{r.wonText}}</text>
+      <text wx:else class="muted">未中奖</text>
+    </view>
+
+    <view wx:if="{{r.draw}}" class="drawn">
+      <text class="muted label">开奖</text>
+      <template is="nums" data="{{...r.draw, kind: r.kind}}" />
+    </view>
+
+    <view class="ticket" wx:for="{{r.tickets}}" wx:key="index" wx:for-item="t">
+      <template is="nums" data="{{...t, kind: r.kind}}" />
+      <text class="prize" wx:if="{{t.prize}}">{{t.prize}}</text>
+    </view>
+
+    <view class="foot">
+      <text class="muted">{{r.n}} 注 · ¥{{r.cost}} · {{r.at}} 记录</text>
+      <text class="link-text" hover-class="pressed" data-id="{{r.id}}" data-issue="{{r.issue}}" data-name="{{r.name}}" bindtap="onDel">删除</text>
+    </view>
+  </view>
+
+  <view class="muted note" wx:if="{{rows.length}}">记录只存在本机微信里。兑奖结果仅供参考，以官方开奖公告为准。</view>
+</view>

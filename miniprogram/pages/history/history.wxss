@@ -1,10 +1,11 @@
+.page { padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); } /* 非 tab 页，自己让出底部安全区 */
 .list { padding-top: 8rpx; padding-bottom: 8rpx; }
-.row { display: flex; justify-content: space-between; align-items: center; padding: 20rpx 0; border-bottom: 1rpx solid var(--bg); }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 20rpx 0; border-bottom: 1rpx solid var(--line); }
 .row:last-child { border-bottom: none; }
-.meta { display: flex; flex-direction: column; width: 200rpx; }
+.meta { display: flex; flex-direction: column; width: 180rpx; flex-shrink: 0; }
 .issue { font-size: 28rpx; font-weight: 700; margin-bottom: 4rpx; }
-.balls .ball { width: 48rpx; height: 48rpx; line-height: 48rpx; margin-right: 8rpx; font-size: 24rpx; }
-.balls .blue { margin-left: 8rpx; margin-right: 0; }
+.nums .num { width: 48rpx; height: 48rpx; line-height: 48rpx; margin-right: 8rpx; font-size: 24rpx; }
+.nums .num.gap { margin-left: 8rpx; }
 .bar { height: 24rpx; width: 140rpx; border-radius: 6rpx; margin: 6rpx 0; }
 .bar.short { width: 100rpx; }
 .end { text-align: center; margin-top: 32rpx; line-height: 1.6; }

@@ -1,0 +1,59 @@
+<!-- 四个彩种 tab 共用，各 tab 页 include 本文件；模板在本文件 import（import 作用域按文件算） -->
+<import src="/pages/common/nums.wxml" />
+<view class="page">
+  <view class="hero">
+    <text class="taiji" aria-hidden="true">☯</text>
+    <view class="hero-top"><text class="seal">天机</text><text class="hero-label">{{g.name}} · 下期开奖</text></view>
+    <text class="hero-issue">第 {{next.issue}} 期</text>
+    <text class="hero-time">{{next.text}} · <text class="hero-left">还有 {{next.left}}</text></text>
+    <view class="qian" hover-class="pressed" bindtap="onSign" aria-role="button" aria-label="再求一签">
+      <text class="qian-tag">签</text><text>{{sign}}</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">上期开奖</text>
+      <text class="muted" wx:if="{{latest}}">第 {{latest.issue}} 期 · {{latest.day}}</text>
+    </view>
+    <view wx:if="{{status === 'loading'}}" class="nums {{g.kind}}">
+      <view class="num sk" wx:for="{{skel}}" wx:key="*this" />
+    </view>
+    <view wx:elif="{{status === 'error'}}" class="state">
+      <text class="muted">网络异常，开奖数据获取失败</text>
+      <button class="btn-plain" hover-class="pressed" bindtap="onRetry">点击重试</button>
+    </view>
+    <block wx:else><template is="nums" data="{{...latest, kind: g.kind}}" /></block>
+    <view class="muted tip" wx:if="{{latest && next.missed > 0}}">最新一期已开奖，数据稍后更新</view>
+    <navigator class="link" url="/pages/history/history?game={{g.id}}" hover-class="pressed">
+      <text>往期开奖</text><text class="chev">›</text>
+    </navigator>
+  </view>
+
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">{{g.algo}}</text>
+      <text class="muted">注数 {{count}}</text>
+    </view>
+    <slider min="1" max="16" value="{{count}}" activeColor="#1F1B16" block-size="24" bindchanging="onCount" bindchange="onCount" />
+    <button class="btn-primary" hover-class="pressed" bindtap="onPick">掐指一算 · 为第 {{next.issue}} 期出 {{count}} 注</button>
+  </view>
+
+  <view class="card" id="result" wx:if="{{saved}}">
+    <view class="card-head">
+      <text class="card-title">第 {{saved.issue}} 期 · {{saved.tickets.length}} 注</text>
+      <text class="muted">{{saved.at}} 出</text>
+    </view>
+    <text class="sign" wx:if="{{saved.sign}}">大师批注：{{saved.sign}}</text>
+    <view class="ticket" wx:for="{{shown}}" wx:key="index" wx:for-item="t">
+      <text class="idx">{{index + 1}}</text>
+      <template is="nums" data="{{...t, kind: g.kind}}" />
+    </view>
+    <view class="btn-row">
+      <button class="btn-plain" hover-class="pressed" bindtap="onCopy">复制全部</button>
+      <button class="btn-plain gold" hover-class="pressed" disabled="{{saved.bought}}" bindtap="onBuy">{{saved.bought ? '已记入「我的」' : '我买了，记一笔'}}</button>
+    </view>
+  </view>
+
+  <view class="muted note">{{g.note}}</view>
+</view>
