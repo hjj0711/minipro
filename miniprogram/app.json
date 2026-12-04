@@ -1,0 +1,9 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {
+    "navigationBarTitleText": "双色球冷门出码",
+    "navigationBarBackgroundColor": "#e5383b",
+    "navigationBarTextStyle": "white"
+  },
+  "style": "v2"
+}

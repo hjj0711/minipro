@@ -1,0 +1,14 @@
+.page { padding: 24rpx 32rpx 60rpx; }
+.sub { color: #888; font-size: 24rpx; margin: 16rpx 0; }
+.label { font-size: 28rpx; margin-top: 24rpx; }
+.go { background: #e5383b; color: #fff; margin: 24rpx 0; font-size: 34rpx; }
+.copy { margin-top: 24rpx; font-size: 28rpx; }
+.ticket { display: flex; align-items: center; padding: 14rpx 0; border-bottom: 1rpx solid #eee; }
+.idx { width: 44rpx; color: #aaa; font-size: 24rpx; }
+.ball {
+  width: 64rpx; height: 64rpx; line-height: 64rpx; margin-right: 12rpx; border-radius: 50%;
+  text-align: center; color: #fff; font-size: 28rpx; font-weight: bold;
+}
+.red { background: #e5383b; }
+.blue { background: #2a6fdb; margin-left: 12rpx; }
+.note { color: #aaa; font-size: 22rpx; margin-top: 40rpx; line-height: 1.6; }

@@ -1,0 +1,7 @@
+{
+  "miniprogramRoot": "miniprogram/",
+  "compileType": "miniprogram",
+  "projectname": "ssq-cold",
+  "appid": "touristappid",
+  "setting": { "es6": true, "minified": true }
+}

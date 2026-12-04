@@ -1,0 +1,20 @@
+<view class="page">
+  <view class="sub">模型数据截至 {{issue}} 期（{{date}}）</view>
+
+  <view class="label">注数</view>
+  <slider min="1" max="16" value="{{count}}" show-value activeColor="#e5383b" bindchange="onCount" />
+
+  <button class="go" bindtap="onPick">出 码</button>
+
+  <block wx:if="{{tickets.length}}">
+    <view class="sub">{{savedAt}} 出的 {{tickets.length}} 注</view>
+    <view class="ticket" wx:for="{{tickets}}" wx:key="index">
+      <text class="idx">{{index + 1}}</text>
+      <text class="ball red" wx:for="{{item.red}}" wx:for-item="n" wx:key="*this">{{n}}</text>
+      <text class="ball blue">{{item.blue}}</text>
+    </view>
+    <button class="copy" bindtap="onCopy">复制全部</button>
+  </block>
+
+  <view class="note">冷门组合：中奖概率不变，中大奖时分奖的人少。同批蓝球不重复：每期至少中一注的概率更高。</view>
+</view>
