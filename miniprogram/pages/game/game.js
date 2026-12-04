@@ -1,5 +1,5 @@
 // 四个彩种 tab 共用的页面：pages/<彩种>/<彩种>.js 里 Page(require('../game/game.js')('dlt'))
-const { GAMES, mark, text, pad, range } = require('../../games.js')
+const { GAMES, IDS, mark, text, pad, range } = require('../../games.js')
 const draws = require('../../draws.js')
 const records = require('../../records.js')
 
@@ -51,6 +51,7 @@ module.exports = id => {
 
     onShow() { // tab 页不会销毁：每次显示都刷新倒计时，并拉新开奖（draws.load 自带节流，没新开奖不联网）
       wx.setNavigationBarColor({ frontColor: g.theme.nav[0], backgroundColor: g.theme.nav[1] })
+      if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected: IDS.indexOf(id) }) // 自定义 tab 标出当前页
       this.render()
       this.refresh()
     },

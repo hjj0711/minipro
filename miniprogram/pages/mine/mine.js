@@ -8,6 +8,7 @@ Page({
   data: { rows: [], stats: {}, quip: '' },
 
   onShow() { // 每次切到「我的」都兑一次奖：只拉有待开奖记录的彩种
+    if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected: IDS.length }) // 自定义 tab 标出当前页
     const ids = IDS.filter(id => records.all().some(r => records.gameOf(r) === id && !r.draw))
     ids.forEach(id => { const c = draws.cached(id); if (c) records.settle(id, c.list) })
     this.render()

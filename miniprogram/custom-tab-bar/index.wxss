@@ -1,0 +1,9 @@
+/* 高度和原生 tabBar 接近（约 50px），只把字从 20rpx 放大到 26rpx；底部让出 iPhone 横条 */
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; height: 100rpx;
+  padding-bottom: env(safe-area-inset-bottom); background: #FFFDF7; border-top: 1rpx solid #E7DCC3;
+}
+.item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.icon { width: 44rpx; height: 44rpx; }
+.label { margin-top: 4rpx; font-size: 26rpx; line-height: 1.2; color: #6B5E4B; }
+.label.on { color: #1F1B16; font-weight: 700; }

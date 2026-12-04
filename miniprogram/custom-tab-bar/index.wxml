@@ -1,0 +1,6 @@
+<view class="bar">
+  <view class="item" wx:for="{{list}}" wx:key="path" data-i="{{index}}" bindtap="onTap" aria-role="tab" aria-selected="{{selected === index}}">
+    <image class="icon" src="/icons/{{item.icon}}{{selected === index ? '-on' : ''}}.png" />
+    <text class="label {{selected === index ? 'on' : ''}}">{{item.text}}</text>
+  </view>
+</view>
