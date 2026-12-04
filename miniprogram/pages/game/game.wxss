@@ -41,7 +41,29 @@
 .note { margin: 40rpx 8rpx 0; line-height: 1.6; }
 
 /* 选号卡：单式 / 复式 */
-.pick-head { margin-top: 28rpx; }
+.pick-top { margin-bottom: 20rpx; }
+.pick-slider { margin-top: 28rpx; }
+
+/* 算法按钮：标题 + 慢慢转的八卦，点开居中弹窗 */
+.algo-btn { display: flex; align-items: center; padding: 20rpx 0; margin: -20rpx 0; } /* 热区 ≥ 88rpx */
+.algo-spin { width: 44rpx; height: 44rpx; margin-left: 12rpx; animation: spin 12s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.sheet-mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 100; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; }
+.sheet {
+  width: 670rpx; max-height: 78vh; overflow-y: auto; box-sizing: border-box; padding: 36rpx 32rpx 32rpx;
+  background: var(--card); border-radius: 24rpx; animation: pop .22s ease-out;
+}
+@keyframes pop { from { opacity: 0; transform: scale(.92); } }
+.sheet-head { display: flex; align-items: center; margin-bottom: 20rpx; }
+.sheet-ico { width: 56rpx; height: 56rpx; margin-right: 16rpx; animation: spin 12s linear infinite; }
+.sheet-li { display: flex; font-size: 28rpx; line-height: 1.6; }
+.dot { width: 28rpx; flex-shrink: 0; color: var(--accent); font-weight: 800; }
+.sheet-effect { display: block; margin: 16rpx 0 20rpx; padding: 16rpx 20rpx; border-radius: 12rpx; background: var(--paper); font-size: 26rpx; line-height: 1.6; }
+.stat-row { display: flex; justify-content: space-between; align-items: baseline; padding: 14rpx 0; border-bottom: 1rpx solid var(--line); }
+.stat-v { font-size: 28rpx; font-weight: 700; color: var(--accent); }
+.sheet-foot { display: block; margin-top: 16rpx; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .algo-spin, .sheet-ico, .sheet { animation: none; } }
 .presets { display: flex; flex-wrap: wrap; margin: 20rpx -8rpx 8rpx 0; }
 .preset {
   margin: 0 12rpx 12rpx 0; padding: 0 20rpx; height: 64rpx; line-height: 64rpx; border-radius: 999rpx;

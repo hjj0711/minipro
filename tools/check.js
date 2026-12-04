@@ -27,6 +27,15 @@ for (const id of G.IDS) {
   if (g.back) assert.strictEqual(new Set(ts.map(t => t.blue.join())).size, Math.min(16, id === 'qxc' ? 15 : 16), id + ' 同批后区不重复')
 }
 
+// 回测数据（tools/backtest.js 生成，算法弹窗用）：结构齐全
+const ST = require('../miniprogram/stats.js')
+for (const id of G.IDS) {
+  const x = ST.games[id]
+  assert(x && x.draws > 500 && x.algo.tickets > 0 && x.random.tickets > 0 && x.theory.jackpot > 0 && x.verify.bets > 0, id + ' stats')
+  for (const k of ['drawWin', 'fixedReturn', 'avgHits']) assert(typeof x.algo[k] === 'number' && typeof x.random[k] === 'number', id + ' stats ' + k)
+}
+assert(ST.games.ssq.study && ST.games.ssq.coldMulti.length, 'ssq study')
+
 // 2. 下期推算（北京时间）
 const bj = s => Date.parse(s + '+08:00')
 const up = (id, issue, date, now) => { const u = D.upcoming(id, { issue, date }, bj(now)); return [u.issue, u.text, u.missed] }

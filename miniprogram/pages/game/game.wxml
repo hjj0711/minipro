@@ -33,17 +33,20 @@
   </view>
 
   <view class="card">
+    <view class="card-head pick-top">
+      <view class="algo-btn" bindtap="onAlgo" aria-role="button" aria-label="查看算法和实测数据">
+        <text class="card-title">{{g.algo}}</text>
+        <image class="algo-spin" src="/icons/algo.png" aria-hidden="true" />
+      </view>
+      <text class="muted">{{mode === 'single' ? '注数 ' + count + ' · ¥' + count * 2 : mi.bets + ' 注 · ¥' + mi.cost}}</text>
+    </view>
     <view class="seg">
       <text class="seg-item {{mode === 'single' ? 'on' : ''}}" data-mode="single" bindtap="onMode" aria-role="tab" aria-selected="{{mode === 'single'}}">单式 · 多注</text>
       <text class="seg-item {{mode === 'multi' ? 'on' : ''}}" data-mode="multi" bindtap="onMode" aria-role="tab" aria-selected="{{mode === 'multi'}}">复式</text>
     </view>
 
     <block wx:if="{{mode === 'single'}}">
-      <view class="card-head pick-head">
-        <text class="card-title">{{g.algo}}</text>
-        <text class="muted">注数 {{count}} · ¥{{count * 2}}</text>
-      </view>
-      <slider min="1" max="16" value="{{count}}" activeColor="{{g.accent}}" block-size="24" bindchanging="onCount" bindchange="onCount" />
+      <slider class="pick-slider" min="1" max="16" value="{{count}}" activeColor="{{g.accent}}" block-size="24" bindchanging="onCount" bindchange="onCount" />
       <button class="btn-primary" hover-class="pressed" bindtap="onPick">掐指一算 · 为第 {{next.issue}} 期出 {{count}} 注</button>
     </block>
 
@@ -104,4 +107,19 @@
   </view>
 
   <view class="muted note">{{g.note}}</view>
+
+  <!-- 算法说明：居中弹窗（点遮罩或「知道了」关闭） -->
+  <view class="sheet-mask" wx:if="{{sheet}}" catchtap="onAlgoClose" catchtouchmove="noop">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-head">
+        <image class="sheet-ico" src="/icons/algo.png" aria-hidden="true" />
+        <text class="card-title">{{info.title}} · 怎么算的</text>
+      </view>
+      <view class="sheet-li" wx:for="{{info.how}}" wx:key="*this"><text class="dot">·</text><text>{{item}}</text></view>
+      <text class="sheet-effect">{{info.effect}}</text>
+      <view class="stat-row" wx:for="{{info.rows}}" wx:key="k"><text class="muted">{{item.k}}</text><text class="stat-v">{{item.v}}</text></view>
+      <text class="muted sheet-foot">{{info.foot}}</text>
+      <button class="btn-primary" hover-class="pressed" bindtap="onAlgoClose">知道了</button>
+    </view>
+  </view>
 </view>

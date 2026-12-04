@@ -102,6 +102,37 @@ def icons():
             png(os.path.join(OUT, 'icons', f'{name}{suffix}.png'), c, S, K)
 
 
+# ---- 「算法」按钮图标：八卦（中间太极，外圈八个卦象，会在页面上慢慢转） ----
+TRIGRAMS = ['111', '011', '101', '001', '110', '010', '100', '000']  # 乾兑离震巽坎艮坤，1 = 阳爻（整条），0 = 阴爻（断开）
+
+
+def algo_icon():
+    S, K = 96, 4
+    p = Pen(S, K)
+    c = np.zeros((S * K, S * K, 4))
+    cx = cy = 48.0
+    R = 15
+    up, down = p.circle(cx, cy - R / 2, R / 2), p.circle(cx, cy + R / 2, R / 2)
+    paint(c, p.circle(cx, cy, R), '#1F1B16')
+    paint(c, p.circle(cx, cy, R) & (((p.x >= cx) & ~up) | down), '#C9A227')
+    paint(c, p.circle(cx, cy - R / 2, R / 6), '#C9A227')
+    paint(c, p.circle(cx, cy + R / 2, R / 6), '#1F1B16')
+    for k, tri in enumerate(TRIGRAMS):  # 每个卦三条爻，内到外，垂直于半径
+        a = np.radians(k * 45)
+        ux, uy = np.sin(a), -np.cos(a)  # 半径方向
+        vx, vy = -uy, ux  # 爻的方向
+        for n, yao in enumerate(tri):
+            r = 26 + n * 7
+            mx, my = cx + ux * r, cy + uy * r
+            half = 7.5
+            if yao == '1':
+                paint(c, p.seg(mx - vx * half, my - vy * half, mx + vx * half, my + vy * half, 3.6), '#1F1B16')
+            else:
+                for sgn in (-1, 1):
+                    paint(c, p.seg(mx + sgn * vx * 2.8, my + sgn * vy * 2.8, mx + sgn * vx * half, my + sgn * vy * half, 3.6), '#1F1B16')
+    png(os.path.join(OUT, 'icons', 'algo.png'), c, S, K)
+
+
 # ---- 头图 ----
 WUXING = ['#1F6F5C', '#B91C1C', '#8A5A00', '#F7F1E1', '#111827']  # 木青 火赤 土黄 金白 水黑（与 app.wxss 排列5 数字色一致）
 
@@ -157,6 +188,7 @@ def hero(name):
 
 if __name__ == '__main__':
     icons()
+    algo_icon()
     for g in ('ssq', 'dlt', 'qxc', 'plw'):
         hero(g)
     print('icons + images ->', os.path.normpath(OUT))

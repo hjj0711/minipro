@@ -1,6 +1,7 @@
 // 四个彩种 tab 共用的页面：pages/<彩种>/<彩种>.js 里 Page(require('../game/game.js')('dlt'))
 const { GAMES, IDS, PRESETS, mark, bets, sizeInfo, text, pad, range } = require('../../games.js')
 const draws = require('../../draws.js')
+const STATS = require('../../stats.js') // tools/backtest.js 生成的回测数据
 const records = require('../../records.js')
 
 // 玄学签文：只负责快乐，不负责概率
@@ -27,6 +28,50 @@ const EXTRA = { // 各彩种主题签
   plw: ['排列5 不分奖，大师也没法帮你少分。', '五行俱全，概率不全。', '金木水火土，排来排去都是十万分之一。'],
 }
 
+// 算法说明（半屏弹窗）：怎么出码 + 一句话效果；数字来自回测
+const ALGO = {
+  ssq: {
+    how: ['用历史每期四等奖、六等奖的中奖注数，估计每个号码有多少人买', '随机抽红球组合，只留人气最低的 5%（最冷门）', '同一批蓝球互不重复，从最冷门的取起', '复式：全部子组合平均也落在最冷 5%'],
+    effect: '单注中奖概率和机选完全一样。好处有两个：中一二等奖时同奖的人少、分得多；同批蓝球不重复，每期至少中一注的概率更高。',
+  },
+  dlt: {
+    how: ['前区 35 选 5、后区 12 选 2，均匀随机', '同一批后区组合不重复'],
+    effect: '和机选一样随机。后区不重复对「每期至少中一注」帮助很小，实测几乎没差别。',
+  },
+  qxc: {
+    how: ['前 6 位每位 0–9、后区 0–14，均匀随机', '同一批后区号码不重复（后区单中就有六等奖）'],
+    effect: '和机选一样随机。同批后区不重复，让每期至少中一注的概率明显提高。',
+  },
+  plw: {
+    how: ['5 位每位 0–9，均匀随机', '同一批不重复'],
+    effect: '固定奖金、不分奖，选什么号中奖概率和奖金都一样，随机即可。',
+  },
+}
+const pct = x => Math.round(x * 1000) / 10 + '%'
+const wan = n => (n >= 1e4 ? Math.round(n / 1e3) / 10 + ' 万' : String(n))
+
+function algoInfo(id) {
+  const g = GAMES[id]
+  const s = STATS.games[id]
+  const t = s.theory
+  const rows = []
+  if (id === 'plw') { // 每注十万分之一，百分比没意义：直接比中了几注
+    const hits = r => Math.round(r.fixedReturn * r.tickets * 2 / 1e5)
+    rows.push({ k: `${wan(s.algo.tickets)}注里中奖`, v: `${hits(s.algo)} 注 · 机选 ${hits(s.random)} 注 · 理论 ${Math.round(t.win * s.algo.tickets)} 注` })
+    rows.push({ k: '单注中奖率', v: `1/${wan(t.jackpot)} · 固定 10 万元` })
+  } else {
+    rows.push({ k: '每期至少中一注（每期 10 注）', v: `${pct(s.algo.drawWin)} · 机选 ${pct(s.random.drawWin)}` })
+    rows.push({ k: '单注中奖率', v: `1/${t.winOneIn} · 和机选一样` })
+    rows.push({ k: '头奖概率', v: `1/${wan(t.jackpot)}` })
+  }
+  if (s.study) rows.push({ k: '中二等奖时的奖金', v: `约高 ${Math.round((s.study.secondPrizeRatio - 1) * 100)}% · ${s.study.segments} 段验证` })
+  rows.push({ k: '复式兑奖核对', v: `${wan(s.verify.bets)}注逐注一致` })
+  return {
+    title: g.algo, how: ALGO[id].how, effect: ALGO[id].effect, rows,
+    foot: `回测 ${s.from}–${s.to} 期，共 ${s.draws} 期，每期 ${STATS.perDraw} 注，重复 ${STATS.repeat} 次。算法改变不了单注中奖概率，理性购彩。`,
+  }
+}
+
 module.exports = id => {
   const g = GAMES[id]
   const signs = SIGNS.concat(EXTRA[id] || [])
@@ -48,6 +93,7 @@ module.exports = id => {
       skel: range(g.front + g.back, 0),
       status: 'loading', latest: null, next: null, count: id === 'plw' ? 5 : 10, saved: null, shown: [], sign: sign(),
       // 复式选号器
+      sheet: false, info: algoInfo(id),
       mode: 'single', mf: M.init[0], mb: M.init[1], mi: sizeInfo(id, M.init[0], M.init[1]), presets,
       m: { labels: M.labels, front: M.front, back: M.back, note: MULTI_NOTE, hasBack: M.back[1] > 0 },
     },
@@ -97,6 +143,10 @@ module.exports = id => {
     },
 
     onSign() { this.setData({ sign: sign() }) },
+
+    onAlgo() { this.setData({ sheet: true }) },
+    onAlgoClose() { this.setData({ sheet: false }) },
+    noop() {}, // 弹窗里点击、滑动不穿透到底下
 
     refresh(force, quiet) { // 返回是否拉成功；quiet：后台轮询失败不弹提示
       const latest = draws.latest(force).then(all => all[id] || draws.load(id, force).then(v => v.list[0])) // /latest 缺这个彩种就退回往期列表
