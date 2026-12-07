@@ -83,7 +83,8 @@ module.exports = id => {
 
   return {
     data: {
-      g: { id, name: g.name, kind: g.kind, algo: g.algo, seal: g.theme.seal, accent: g.theme.accent },
+      g: { id, name: g.name, kind: g.kind, algo: g.algo, seal: g.theme.seal, accent: g.theme.accent, paper: g.theme.paper },
+      refreshing: false, scrollInto: '',
       skel: range(g.front + g.back, 0),
       status: 'loading', latest: null, next: null, pool: null, count: id === 'plw' ? 5 : 10, saved: null, shown: [], sign: sign(),
       // 复式选号器
@@ -129,8 +130,9 @@ module.exports = id => {
 
     onPullDownRefresh() { // 下拉：不管缓存，强制拉最新开奖
       const before = this.draw && this.draw.issue
+      this.setData({ refreshing: true })
       this.refresh(true).then(ok => {
-        wx.stopPullDownRefresh()
+        this.setData({ refreshing: false }) // 收起 scroll-view 的下拉刷新
         const now = this.draw && this.draw.issue
         if (ok) wx.showToast({ title: now !== before ? `已更新到第 ${now} 期` : '已是最新', icon: 'none' })
       })
@@ -191,7 +193,7 @@ module.exports = id => {
         tickets, sign: sign(), issue: this.data.next.issue, at: `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
         bets: tickets.reduce((n, t) => n + bets(id, t), 0), label: multi ? this.data.mi.label : '', // 如「8+1 复式」「每位2个」
       }
-      this.setData({ saved, shown: tickets.map(show) }, () => wx.pageScrollTo({ selector: '#result', duration: 300 })) // 出完直接滚到号码
+      this.setData({ saved, shown: tickets.map(show), scrollInto: '' }, () => this.setData({ scrollInto: 'result' })) // 出完直接滚到号码（先清空，每次都能触发）
       wx.vibrateShort({ type: 'light' })
       wx.setStorageSync(KEY, saved) // 关掉再开，号还在
     },

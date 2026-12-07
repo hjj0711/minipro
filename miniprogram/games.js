@@ -51,7 +51,7 @@ const GAMES = {
   ssq: {
     name: '双色球', kind: 'balls', front: 6, back: 1, pool: [33, 16], issueLen: 7, days: [0, 2, 4], at: [21, 15],
     anchor: { issue: ssq.model.issue, date: ssq.model.date },
-    theme: { title: '双色球 · 红蓝问卦', seal: '阴阳', accent: '#B4232B', nav: ['#000000', '#F6F0E1'] }, // 双色 = 阴阳
+    theme: { title: '双色球 · 红蓝问卦', seal: '阴阳', accent: '#B4232B', paper: '#F6F0E1', nav: ['#000000', '#F6F0E1'] }, // 双色 = 阴阳
     algo: '冷门出码',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '2+1': 6, '1+1': 6, '0+1': 6 },
     // 福运奖是第 7 级（开奖数据和后端核奖都用 level 7）；只在后端核奖结果里出现，本地兜底不算它
@@ -71,7 +71,7 @@ const GAMES = {
   dlt: {
     name: '大乐透', kind: 'balls', front: 5, back: 2, pool: [35, 12], issueLen: 5, days: [1, 3, 6], at: [21, 25],
     anchor: { issue: '26138', date: '2026-12-02' },
-    theme: { title: '大乐透 · 招财进宝', seal: '招财', accent: '#9A5B06', nav: ['#000000', '#F8EFDD'] }, // 乐透 = 好彩头
+    theme: { title: '大乐透 · 招财进宝', seal: '招财', accent: '#9A5B06', paper: '#F8EFDD', nav: ['#000000', '#F8EFDD'] }, // 乐透 = 好彩头
     algo: '随机出码',
     // 2026 年 2 月新规：7 个奖级、13 个中奖条件（据媒体报道整理，以官方公告为准）
     levels: { '5+2': 1, '5+1': 2, '5+0': 3, '4+2': 3, '4+1': 4, '4+0': 5, '3+2': 5, '3+1': 6, '2+2': 6, '3+0': 7, '2+1': 7, '1+2': 7, '0+2': 7 },
@@ -93,7 +93,7 @@ const GAMES = {
   qxc: {
     name: '七星彩', kind: 'digits', front: 6, back: 1, pool: [10, 15], issueLen: 5, days: [0, 2, 5], at: [21, 25],
     anchor: { issue: '26138', date: '2026-12-01' },
-    theme: { title: '七星彩 · 北斗观星', seal: '观星', accent: '#4338CA', nav: ['#ffffff', '#0B1026'] }, // 7 个号 = 北斗七星
+    theme: { title: '七星彩 · 北斗观星', seal: '观星', accent: '#4338CA', paper: '#EDEEF5', nav: ['#ffffff', '#0B1026'] }, // 7 个号 = 北斗七星
     algo: '随机出码',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '3+0': 6, '2+1': 6, '1+1': 6, '0+1': 6 },
     parse: d => ({ red: dig(d.numbers.slice(0, 6)), blue: dig(d.numbers.slice(6)), money: moneys(d, [0, 0, 3000, 500, 30, 5]) }),
@@ -107,7 +107,7 @@ const GAMES = {
   plw: {
     name: '排列5', kind: 'digits', front: 5, back: 0, pool: [10, 0], issueLen: 5, days: [0, 1, 2, 3, 4, 5, 6], at: [21, 25],
     anchor: { issue: '26323', date: '2026-12-03' },
-    theme: { title: '排列5 · 五行排盘', seal: '五行', accent: '#0F766E', nav: ['#000000', '#EEF3EA'] }, // 5 位 = 木火土金水
+    theme: { title: '排列5 · 五行排盘', seal: '五行', accent: '#0F766E', paper: '#EEF3EA', nav: ['#000000', '#EEF3EA'] }, // 5 位 = 木火土金水
     algo: '随机出码',
     levels: { '5+0': 1 },
     parse: d => ({ red: dig(d.numbers), blue: [], money: [100000] }), // 只有一个固定奖

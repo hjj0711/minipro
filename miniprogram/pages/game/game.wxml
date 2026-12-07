@@ -1,6 +1,11 @@
 <!-- 四个彩种 tab 共用，各 tab 页 include 本文件；模板在本文件 import（import 作用域按文件算） -->
+<!-- 页面本身不滚动（tab 页 json 里 disableScroll）：内容放在 scroll-view 里，下拉刷新也由它做，
+     这样自定义底栏不会被下拉拖着走；底部留出底栏高度（.tabpage） -->
 <import src="/pages/common/nums.wxml" />
-<view class="page theme-{{g.id}}">
+<view class="root theme-{{g.id}}">
+  <scroll-view class="scroller" scroll-y="{{true}}" scroll-into-view="{{scrollInto}}" scroll-with-animation="{{true}}"
+    refresher-enabled="{{true}}" refresher-triggered="{{refreshing}}" refresher-background="{{g.paper}}" bindrefresherrefresh="onPullDownRefresh">
+  <view class="page tabpage">
   <view class="hero">
     <image class="hero-art" src="/images/{{g.id}}.png" mode="aspectFit" aria-hidden="true" />
     <view class="hero-body">
@@ -110,6 +115,9 @@
   </view>
 
   <view class="muted footer">玄学负责快乐，数学负责概率 · 理性购彩</view>
+
+  </view>
+  </scroll-view>
 
   <!-- 算法说明：居中弹窗（点遮罩或「知道了」关闭） -->
   <view class="sheet-mask" wx:if="{{sheet}}" catchtap="onAlgoClose" catchtouchmove="noop">

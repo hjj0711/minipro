@@ -5,7 +5,7 @@ const records = require('../../records.js')
 const tried = {} // 本次启动已查过：查不到的期号（比如填错）、核奖失败的记录，不再每次切 tab 都请求
 
 Page({
-  data: { rows: [], stats: {}, quip: '' },
+  data: { rows: [], stats: {}, quip: '', refreshing: false },
 
   onShow() { // 每次切到「我的」都兑一次奖
     if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected: IDS.length }) // 自定义 tab 标出当前页
@@ -13,8 +13,9 @@ Page({
   },
 
   onPullDownRefresh() { // 下拉：强制拉有待开奖记录的彩种，马上兑奖
+    this.setData({ refreshing: true })
     this.settleAll(true).then(() => {
-      wx.stopPullDownRefresh()
+      this.setData({ refreshing: false }) // 收起 scroll-view 的下拉刷新
       wx.showToast({ title: this.data.stats.pending ? `还有 ${this.data.stats.pending} 期待开奖` : '已全部兑奖', icon: 'none' })
     })
   },

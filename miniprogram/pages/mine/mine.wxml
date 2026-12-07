@@ -1,5 +1,7 @@
 <import src="/pages/common/nums.wxml" />
-<view class="page">
+<!-- 页面本身不滚动（json 里 disableScroll）：scroll-view 负责滚动和下拉刷新，自定义底栏不跟着动 -->
+<scroll-view class="scroller" scroll-y="{{true}}" refresher-enabled="{{true}}" refresher-triggered="{{refreshing}}" refresher-background="#F6F0E1" bindrefresherrefresh="onPullDownRefresh">
+<view class="page tabpage">
   <view class="card">
     <view class="card-head">
       <text class="card-title">理性账本</text>
@@ -52,3 +54,4 @@
 
   <view class="muted note" wx:if="{{rows.length}}">记录只存在本机 · 结果以官方公告为准</view>
 </view>
+</scroll-view>
