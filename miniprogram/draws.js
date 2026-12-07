@@ -74,6 +74,7 @@ const slim = (id, d) => Object.assign({ // → issue、date、day、pool，加�
   date: d.drawDate,
   day: `${d.drawDate.slice(5)} 周${WEEK[new Date(drawTime(id, d.drawDate) + BJ).getUTCDay()]}`,
   pool: typeof d.poolBalanceAfter === 'number' ? d.poolBalanceAfter : null, // 开奖后滚入下期的奖池（元）；后端没有可靠值时不给
+  prizes: (d.prizes || []).map(p => ({ level: +p.level, money: +p.money, count: +p.count })), // 官方公布的各奖级单注奖金和全国中奖注数；[] = 还没公布
 }, GAMES[id].parse(d))
 
 const fetchDraws = id => get(`${API}${id}?page=1&limit=100`)
@@ -94,7 +95,7 @@ function byIssues(id, issues) {
 const check = (id, issue, t) => req(`${API}${id}/check`, { issue, selection: selection(id, t) }).then(b => b.data)
 
 // 四彩最新：一份缓存四个彩种共用。10 分钟内拉过、或各彩种最新一期之后都还没到开奖时间，就不联网
-const LKEY = 'latest.v2' // v2 起带奖池
+const LKEY = 'latest.v3' // v2 起带奖池，v3 起带各奖级明细
 const cachedLatest = id => (wx.getStorageSync(LKEY) || { data: {} }).data[id] || null
 function latest(force) {
   const c = wx.getStorageSync(LKEY) || null

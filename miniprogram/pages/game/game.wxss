@@ -31,7 +31,18 @@
 .theme-qxc .qian-tag { background: #FBBF24; color: #1E1B4B; }
 
 /* 上期开奖：往期入口在标题行右边 */
-.head-sub { margin-left: 16rpx; }
+.head-left { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.head-sub { margin-left: 12rpx; }
+.head-links { display: flex; flex-shrink: 0; }
+
+/* 奖金弹窗：奖级 | 条件 | 单注奖金 | 注数 */
+.pt-row { display: flex; align-items: center; padding: 14rpx 0; border-bottom: 1rpx solid var(--line); font-size: 24rpx; }
+.pt-head { color: var(--muted); padding-top: 0; }
+.pt-name { width: 104rpx; flex-shrink: 0; font-weight: 700; }
+.pt-cond { flex: 1; min-width: 0; color: var(--muted); }
+.pt-money { width: 190rpx; flex-shrink: 0; text-align: right; font-weight: 700; color: var(--accent); }
+.pt-money.float { color: var(--red); }
+.pt-count { width: 150rpx; flex-shrink: 0; text-align: right; color: var(--muted); }
 .more { padding: 20rpx 0 20rpx 24rpx; margin: -20rpx 0; font-size: 26rpx; color: var(--accent); } /* 热区 ≥ 88rpx */
 .inline-state { display: flex; align-items: center; justify-content: space-between; }
 .tip { margin-top: 12rpx; }

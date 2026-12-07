@@ -24,8 +24,11 @@
 
   <view class="card">
     <view class="card-head">
-      <view><text class="card-title">上期开奖</text><text class="muted head-sub" wx:if="{{latest}}">第 {{latest.issue}} 期 · {{latest.day}}</text></view>
-      <navigator class="more" url="/pages/history/history?game={{g.id}}" hover-class="pressed">往期 ›</navigator>
+      <view class="head-left"><text class="card-title">上期开奖</text><text class="muted head-sub" wx:if="{{latest}}">{{latest.issue}} · {{latest.day}}</text></view>
+      <view class="head-links">
+        <text class="more" wx:if="{{latest}}" hover-class="pressed" bindtap="onPrize">奖金 ›</text>
+        <navigator class="more" url="/pages/history/history?game={{g.id}}" hover-class="pressed">往期 ›</navigator>
+      </view>
     </view>
     <view wx:if="{{status === 'loading'}}" class="nums {{g.kind}}">
       <view class="num sk" wx:for="{{skel}}" wx:key="*this" />
@@ -178,6 +181,24 @@
 
   </view>
   </scroll-view>
+
+  <!-- 上期各奖级奖金：居中弹窗 -->
+  <view class="sheet-mask" wx:if="{{prizeSheet}}" catchtap="onPrizeClose" catchtouchmove="noop">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-head"><text class="card-title">第 {{latest.issue}} 期 · 各奖级奖金</text></view>
+      <view class="pt-row pt-head">
+        <text class="pt-name">奖级</text><text class="pt-cond">中奖条件（{{prize.zones}}）</text><text class="pt-money">单注奖金</text><text class="pt-count">注数</text>
+      </view>
+      <view class="pt-row" wx:for="{{prize.rows}}" wx:key="level">
+        <text class="pt-name">{{item.name}}</text>
+        <text class="pt-cond">{{item.cond}}</text>
+        <text class="pt-money {{item.floating ? 'float' : ''}}">{{item.money}}</text>
+        <text class="pt-count">{{item.count}}</text>
+      </view>
+      <text class="muted sheet-foot">{{prize.published ? '单注奖金、注数为当期官方公告（基本投注、税前）。' : '当期奖金表还没公布：固定奖按规则金额，一二等奖是浮动奖。'}}{{pool ? '开奖后奖池 ' + pool.text + '。' : ''}}结果以官方公告为准。</text>
+      <button class="btn-primary" hover-class="pressed" bindtap="onPrizeClose">知道了</button>
+    </view>
+  </view>
 
   <!-- 算法说明：居中弹窗（点遮罩或「知道了」关闭） -->
   <view class="sheet-mask" wx:if="{{sheet}}" catchtap="onAlgoClose" catchtouchmove="noop">

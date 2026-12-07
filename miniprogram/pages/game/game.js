@@ -1,5 +1,5 @@
 // 四个彩种 tab 共用的页面：pages/<彩种>/<彩种>.js 里 Page(require('../game/game.js')('dlt'))
-const { GAMES, IDS, PRESETS, mark, bets, sizeInfo, text, pad, range, yuan, pickWith, pickMultiWith } = require('../../games.js')
+const { GAMES, IDS, PRESETS, mark, bets, sizeInfo, text, pad, range, yuan, prizeTable, pickWith, pickMultiWith } = require('../../games.js')
 const F = require('../../filters.js')
 const draws = require('../../draws.js')
 const STATS = require('../../stats.js') // tools/backtest.js 生成的回测数据
@@ -113,7 +113,7 @@ module.exports = id => {
       skel: range(g.front + g.back, 0),
       status: 'loading', latest: null, next: null, pool: null, count: id === 'plw' ? 5 : 10, saved: null, shown: [], sign: sign(),
       // 复式选号器
-      sheet: false, info: algoInfo(id),
+      sheet: false, info: algoInfo(id), prizeSheet: false, prize: null,
       mode: 'single', mf: M.init[0], mb: M.init[1], mp: M.init[2] || 0, mi: sizeInfo(id, ...M.init), presets,
       m: { labels: M.labels, front: M.front, back: M.back, positions: M.positions || null, hasBack: M.back[1] > 0 },
       lim: { front: M.front, back: M.back }, // 复式步进器的范围（开了杀号会收紧）
@@ -207,6 +207,8 @@ module.exports = id => {
 
     onSign() { this.setData({ sign: sign() }) },
 
+    onPrize() { this.setData({ prizeSheet: true }) },
+    onPrizeClose() { this.setData({ prizeSheet: false }) },
     onAlgo() { this.setData({ sheet: true }) },
     onAlgoClose() { this.setData({ sheet: false }) },
     noop() {}, // 弹窗里点击、滑动不穿透到底下
@@ -229,7 +231,7 @@ module.exports = id => {
       next.left = draws.left(next.at)
       // 奖池 = 上期开奖后滚入下期的余额；大乐透新规下奖池 ≥ 8 亿那期三至七等奖上调
       const pool = d && d.pool ? { text: yuan(d.pool), tag: id === 'dlt' && d.pool >= 8e8 ? '超 8 亿 · 小奖上调' : '' } : null
-      this.setData({ latest: d ? Object.assign({ issue: d.issue, day: d.day }, show(d)) : null, next, pool })
+      this.setData({ latest: d ? Object.assign({ issue: d.issue, day: d.day }, show(d)) : null, next, pool, prize: d ? prizeTable(id, d) : null })
     },
 
     onRetry() {

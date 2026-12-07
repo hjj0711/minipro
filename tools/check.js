@@ -27,6 +27,27 @@ for (const id of G.IDS) {
   if (g.back) assert.strictEqual(new Set(ts.map(t => t.blue.join())).size, Math.min(16, id === 'qxc' ? 15 : 16), id + ' 同批后区不重复')
 }
 
+// 奖级表：条件覆盖规则表里每个奖级、金额用当期公告、没公布用规则金额 / 浮动
+{
+  for (const id of G.IDS) {
+    const g = G.GAMES[id]
+    const t = G.prizeTable(id, { prizes: [] })
+    const lv = [...new Set(Object.values(g.levels))].sort((a, b) => a - b)
+    assert.deepStrictEqual(t.rows.map(r => r.level), lv, id + ' 奖级齐全')
+    const conds = t.rows.flatMap(r => (id === 'plw' ? ['5+0'] : r.cond.split('、')))
+    assert.deepStrictEqual(conds.sort(), Object.keys(g.levels).sort(), id + ' 中奖条件一条不漏、不重复')
+    assert(!t.published && t.rows.every(r => r.count === '—'))
+  }
+  const ssqT = G.prizeTable('ssq', { prizes: [{ level: 1, money: 6003455, count: 15 }, { level: 4, money: 200, count: 137625 }, { level: 7, money: 5, count: 9 }] })
+  assert.deepStrictEqual(ssqT.rows.map(r => [r.name, r.money, r.count]), [
+    ['一等奖', '6,003,455 元', '15'], ['二等奖', '浮动', '—'], ['三等奖', '3,000 元', '—'], ['四等奖', '200 元', '137,625'],
+    ['五等奖', '10 元', '—'], ['六等奖', '5 元', '—'], ['福运奖', '5 元', '9']])
+  assert.strictEqual(ssqT.rows[6].cond, '按当期公告', '规则表里没有的奖级（福运奖）')
+  assert.strictEqual(G.prizeTable('qxc', { prizes: [{ level: 1, money: 0, count: 0 }] }).rows[0].money, '本期无人中')
+  assert.strictEqual(G.prizeTable('dlt', { prizes: [{ level: 3, money: 6666, count: 2322 }] }).rows[2].money, '6,666 元', '大乐透上调期用公告金额')
+  assert.strictEqual(G.prizeTable('dlt', { old: true, prizes: [] }).rows.length, 9, '旧规 9 级')
+}
+
 // 奖池金额格式
 assert.deepStrictEqual([1174551972, 720239183.45, 34600000, 5000].map(G.yuan), ['11.75 亿', '7.20 亿', '3460 万', '5000 元'])
 
@@ -339,7 +360,7 @@ const API_SHAPE = {
   plw: d => ({ issue: d.issue, drawDate: d.date, numbers: d.numbers }),
 }
 const ROWS = {} // id → 新到旧
-const withPrizes = (id, d) => Object.assign(API_SHAPE[id](d), { prizes: d.prizes, sales: d.sales }, typeof d.pool === 'number' ? { poolBalanceAfter: d.pool } : {}) // /latest、?issues= 带奖金和奖池
+const withPrizes = (id, d) => Object.assign(API_SHAPE[id](d), { prizes: d.prizes, sales: d.sales }, typeof d.pool === 'number' ? { poolBalanceAfter: d.pool } : {}) // /latest、?issues= 带奖金明细和奖池
 const toTicket = (id, sel) => (id === 'ssq' ? { red: sel.redBalls, blue: sel.blueBalls } : id === 'dlt' ? { red: sel.frontBalls, blue: sel.backBalls }
   : { red: sel.positions.slice(0, G.GAMES[id].front).map(a => a.join('')), blue: sel.positions.slice(G.GAMES[id].front).flat() })
 const iso = at => new Date(at + 8 * 3600e3).toISOString().slice(0, 19) + '+08:00'
@@ -399,6 +420,7 @@ Promise.all(G.IDS.map(id => fetch(RAW + id + '.json').then(r => r.json()).then(j
       const real = ROWS[id][0].prizes.filter(z => z.level >= 3 || id === 'plw')[0]
       assert.strictEqual(d.money[real.level - 1], real.money, id + ' 奖金用数据里的真实金额')
       assert.strictEqual(d.pool, typeof ROWS[id][0].pool === 'number' ? ROWS[id][0].pool : null, id + ' 奖池 = poolBalanceAfter')
+      assert.deepStrictEqual(d.prizes, (ROWS[id][0].prizes || []).map(p => ({ level: +p.level, money: +p.money, count: +p.count })), id + ' 奖级明细原样保留')
     }
     return D.latest().then(() => assert.strictEqual(calls.length, 1, '/latest 缓存命中不该再联网'))
   })

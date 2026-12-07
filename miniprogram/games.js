@@ -201,6 +201,34 @@ function pickMultiWith(id, f, b, latest, p, c) {
   return { red, blue: shuffle(backPool.slice()).slice(0, b).sort((x, y) => x - y).map(String) }
 }
 
+// ---- 奖级表（上期开奖的「奖金」弹窗）----
+const BASE = { ssq: [0, 0, 3000, 200, 10, 5], dlt: [0, 0, 5000, 300, 150, 15, 5], qxc: [0, 0, 3000, 500, 30, 5], plw: [100000] } // 规则金额，一二等是浮动奖（排列5 只有固定奖）
+const ZONES = { ssq: '红球+蓝球', dlt: '前区+后区', qxc: '前 6 位对位+后区', plw: '5 位按位' }
+const commas = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+
+// 一期开奖的奖级表：每级的中奖条件、单注奖金、全国中奖注数。金额以当期官方公布为准；没公布的用规则金额，浮动奖标「浮动」
+function prizeTable(id, d) {
+  const g = GAMES[id]
+  const table = d && d.old ? g.oldLevels : g.levels
+  const conds = {}
+  Object.keys(table).forEach(k => { (conds[table[k]] = conds[table[k]] || []).push(k) })
+  const pub = {}
+  ;((d && d.prizes) || []).forEach(p => { pub[p.level] = p })
+  const levels = Object.keys(conds).map(Number).concat(Object.keys(pub).map(Number)).filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => a - b)
+  const floating = lv => id !== 'plw' && lv <= 2
+  const rows = levels.map(lv => {
+    const p = pub[lv]
+    const base = (BASE[id] || [])[lv - 1]
+    const cond = id === 'plw' ? '5 位全中' : conds[lv] ? conds[lv].join('、') : '按当期公告' // 福运奖等规则表里没有的级别
+    let money
+    if (p && p.count === 0 && !p.money) money = floating(lv) ? '本期无人中' : commas(base || 0) + ' 元'
+    else if (p) money = commas(p.money) + ' 元'
+    else money = floating(lv) || !base ? '浮动' : commas(base) + ' 元'
+    return { level: lv, name: levelName(id, lv), cond, money, count: p ? commas(p.count) : '—', floating: floating(lv) }
+  })
+  return { rows, zones: ZONES[id], published: !!(d && d.prizes && d.prizes.length) }
+}
+
 const PRESETS = {
   ssq: [[7, 1], [8, 1], [9, 1], [6, 2], [7, 2], [10, 1]],
   dlt: [[6, 2], [5, 3], [7, 2], [6, 3], [5, 4], [8, 2]],
@@ -278,4 +306,4 @@ function text(id, t) {
   return front + (b.length ? ' + ' + (GAMES[id].kind === 'balls' ? b.join(' ') : many(b)) : '')
 }
 
-module.exports = { GAMES, IDS, NAMES, levelName, yuan, PRESETS, pickWith, pickMultiWith, mark, bets, isMulti, label, sizeInfo, breakdown, prize, level, selection, text, pad, range }
+module.exports = { GAMES, IDS, NAMES, levelName, yuan, prizeTable, PRESETS, pickWith, pickMultiWith, mark, bets, isMulti, label, sizeInfo, breakdown, prize, level, selection, text, pad, range }
