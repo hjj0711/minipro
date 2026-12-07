@@ -52,6 +52,66 @@
       </view>
     </view>
 
+    <!-- 出码条件：开关 + 面板（胆码、杀号、奇偶、大小、和值、跨度、连号） -->
+    <view class="cond-row">
+      <text class="cond-title">出码条件</text>
+      <text class="muted cond-sum">{{condSum}}</text>
+      <switch class="cond-switch" checked="{{condOn}}" color="{{g.accent}}" bindchange="onCondSwitch" aria-label="出码条件开关" />
+    </view>
+    <view class="cond" wx:if="{{condOn}}">
+      <view class="cond-line">
+        <text class="cond-label">{{copt.isBall ? '胆码' : '必含'}}</text>
+        <input class="cond-input" value="{{cf.dan}}" data-k="dan" placeholder="{{copt.isBall ? '一定要有的号，如 07 18' : '一定要出现的数字，如 3 8'}}" bindinput="onCondInput" />
+      </view>
+      <view class="cond-line">
+        <text class="cond-label">杀号</text>
+        <input class="cond-input" value="{{cf.killF}}" data-k="killF" placeholder="{{copt.isBall ? '不要的号，如 01 33' : '不要的数字，如 4 7'}}" bindinput="onCondInput" />
+      </view>
+      <view class="cond-line" wx:if="{{copt.hasBack}}">
+        <text class="cond-label">后区杀号</text>
+        <input class="cond-input" value="{{cf.killB}}" data-k="killB" placeholder="{{copt.isBall ? '如 01 12' : '如 0 14'}}" bindinput="onCondInput" />
+      </view>
+      <block wx:if="{{mode === 'single'}}">
+        <view class="cond-line">
+          <text class="cond-label">奇偶</text>
+          <scroll-view class="chips" scroll-x="{{true}}">
+            <text class="chip {{cf.odd === item.v ? 'on' : ''}}" wx:for="{{copt.odds}}" wx:key="v" data-k="odd" data-v="{{item.v}}" bindtap="onCondPick">{{item.label}}</text>
+          </scroll-view>
+        </view>
+        <view class="cond-line">
+          <text class="cond-label">大小</text>
+          <scroll-view class="chips" scroll-x="{{true}}">
+            <text class="chip {{cf.big === item.v ? 'on' : ''}}" wx:for="{{copt.bigs}}" wx:key="v" data-k="big" data-v="{{item.v}}" bindtap="onCondPick">{{item.label}}</text>
+          </scroll-view>
+        </view>
+        <text class="muted cond-hint">{{copt.bigHint}}；再点一次选中的取消</text>
+        <view class="cond-line">
+          <text class="cond-label">和值</text>
+          <input class="cond-input num-in" type="number" value="{{cf.sumMin}}" data-k="sumMin" placeholder="{{copt.sumHint[0]}}" bindinput="onCondInput" />
+          <text class="dash">–</text>
+          <input class="cond-input num-in" type="number" value="{{cf.sumMax}}" data-k="sumMax" placeholder="{{copt.sumHint[1]}}" bindinput="onCondInput" />
+        </view>
+        <view class="cond-line">
+          <text class="cond-label">跨度</text>
+          <input class="cond-input num-in" type="number" value="{{cf.spanMin}}" data-k="spanMin" placeholder="{{copt.spanHint[0]}}" bindinput="onCondInput" />
+          <text class="dash">–</text>
+          <input class="cond-input num-in" type="number" value="{{cf.spanMax}}" data-k="spanMax" placeholder="{{copt.spanHint[1]}}" bindinput="onCondInput" />
+        </view>
+        <view class="cond-line" wx:if="{{copt.isBall}}">
+          <text class="cond-label">连号</text>
+          <view class="chips">
+            <text class="chip {{cf.lian === 'none' ? 'on' : ''}}" data-k="lian" data-v="none" bindtap="onCondPick">不要连号</text>
+            <text class="chip {{cf.lian === 'some' ? 'on' : ''}}" data-k="lian" data-v="some" bindtap="onCondPick">要有连号</text>
+          </view>
+        </view>
+      </block>
+      <text class="cond-msg {{cinfo.ok ? '' : 'bad'}}">{{cinfo.msg}}</text>
+      <view class="cond-foot">
+        <text class="muted">条件只缩小选号范围，不改变中奖概率</text>
+        <text class="more" hover-class="pressed" bindtap="onCondClear">清空</text>
+      </view>
+    </view>
+
     <view class="pane" wx:if="{{mode === 'single'}}">
       <view class="count-row"><text class="count-num">{{count}} 注</text><text class="muted"> · ¥{{count * 2}}</text></view>
       <slider class="pick-slider" min="1" max="16" value="{{count}}" activeColor="{{g.accent}}" block-size="24" bindchanging="onCount" bindchange="onCount" />
@@ -60,7 +120,7 @@
 
     <view class="pane" wx:else>
       <view class="presets">
-        <text class="preset {{mf === p.f && mb === p.b && mp === p.p ? 'on' : ''}}" wx:for="{{presets}}" wx:for-item="p" wx:key="label" data-f="{{p.f}}" data-b="{{p.b}}" data-p="{{p.p}}" bindtap="onPreset">{{p.label}} ¥{{p.cost}}</text>
+        <text class="preset {{mf === p.f && mb === p.b && mp === p.p ? 'on' : ''}} {{p.off ? 'off' : ''}}" wx:for="{{presets}}" wx:for-item="p" wx:key="label" data-f="{{p.f}}" data-b="{{p.b}}" data-p="{{p.p}}" data-off="{{p.off}}" bindtap="onPreset">{{p.label}} ¥{{p.cost}}</text>
       </view>
 
       <view class="step-row" wx:if="{{m.positions}}">
@@ -75,20 +135,20 @@
       <view class="step-row {{m.positions && !mp ? 'off' : ''}}">
         <text class="step-label">{{m.labels[0]}}</text>
         <view class="stepper">
-          <text class="step-btn {{mf <= m.front[0] ? 'dis' : ''}}" data-k="mf" data-d="{{-1}}" bindtap="onStep" aria-role="button" aria-label="减少">−</text>
+          <text class="step-btn {{mf <= lim.front[0] ? 'dis' : ''}}" data-k="mf" data-d="{{-1}}" bindtap="onStep" aria-role="button" aria-label="减少">−</text>
           <text class="step-val">{{mf}}</text>
-          <text class="step-btn {{mf >= m.front[1] ? 'dis' : ''}}" data-k="mf" data-d="{{1}}" bindtap="onStep" aria-role="button" aria-label="增加">+</text>
+          <text class="step-btn {{mf >= lim.front[1] ? 'dis' : ''}}" data-k="mf" data-d="{{1}}" bindtap="onStep" aria-role="button" aria-label="增加">+</text>
         </view>
-        <text class="muted step-range">{{m.positions ? '多选的位' : ''}}{{m.front[0]}}–{{m.front[1]}} 个</text>
+        <text class="muted step-range">{{m.positions ? '多选的位' : ''}}{{lim.front[0]}}–{{lim.front[1]}} 个</text>
       </view>
       <view class="step-row" wx:if="{{m.hasBack}}">
         <text class="step-label">{{m.labels[1]}}</text>
         <view class="stepper">
-          <text class="step-btn {{mb <= m.back[0] ? 'dis' : ''}}" data-k="mb" data-d="{{-1}}" bindtap="onStep" aria-role="button" aria-label="减少">−</text>
+          <text class="step-btn {{mb <= lim.back[0] ? 'dis' : ''}}" data-k="mb" data-d="{{-1}}" bindtap="onStep" aria-role="button" aria-label="减少">−</text>
           <text class="step-val">{{mb}}</text>
-          <text class="step-btn {{mb >= m.back[1] ? 'dis' : ''}}" data-k="mb" data-d="{{1}}" bindtap="onStep" aria-role="button" aria-label="增加">+</text>
+          <text class="step-btn {{mb >= lim.back[1] ? 'dis' : ''}}" data-k="mb" data-d="{{1}}" bindtap="onStep" aria-role="button" aria-label="增加">+</text>
         </view>
-        <text class="muted step-range">{{m.back[0]}}–{{m.back[1]}} 个</text>
+        <text class="muted step-range">{{lim.back[0]}}–{{lim.back[1]}} 个</text>
       </view>
 
       <text class="how {{mi.cost > 500 ? 'warn' : ''}}">{{mi.how}}{{mi.cost > 500 ? ' · 金额较大，量力而行' : ''}}</text>

@@ -72,6 +72,29 @@
 .how { display: block; margin-top: 8rpx; font-size: 24rpx; color: var(--muted); line-height: 1.5; } /* 注数怎么算出来的 */
 .how.warn { color: var(--red); }
 
+/* 出码条件 */
+.cond-row { display: flex; align-items: center; min-height: 88rpx; margin-top: 16rpx; }
+.cond-title { font-size: 28rpx; font-weight: 700; }
+.cond-sum { flex: 1; margin: 0 16rpx; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cond-switch { transform: scale(.85); transform-origin: right center; }
+.cond { padding: 8rpx 20rpx 16rpx; border-radius: 16rpx; background: var(--paper); animation: rise .25s ease-out; }
+.cond-line { display: flex; align-items: center; min-height: 88rpx; }
+.cond-label { width: 128rpx; flex-shrink: 0; font-size: 26rpx; font-weight: 700; }
+.cond-input { flex: 1; height: 68rpx; padding: 0 20rpx; border-radius: 12rpx; background: var(--card); font-size: 28rpx; }
+.num-in { flex: none; width: 160rpx; text-align: center; }
+.dash { margin: 0 16rpx; color: var(--muted); }
+.chips { flex: 1; white-space: nowrap; } /* 横向滚动：不换行 + 行内块 */
+.chip {
+  display: inline-block; height: 60rpx; line-height: 60rpx; padding: 0 20rpx; margin-right: 12rpx; border-radius: 999rpx;
+  background: var(--card); font-size: 26rpx; color: var(--ink); transition: all .2s ease;
+}
+.chip.on { color: var(--accent); font-weight: 700; box-shadow: inset 0 0 0 2rpx var(--accent); }
+.cond-hint { display: block; margin: -8rpx 0 4rpx 128rpx; }
+.cond-msg { display: block; margin-top: 12rpx; font-size: 26rpx; color: var(--accent); line-height: 1.5; }
+.cond-msg.bad { color: var(--red); }
+.cond-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 4rpx; }
+.preset.off { opacity: .35; }
+
 /* 出码结果：金额在标题行右边 */
 .result-head { margin-bottom: 4rpx; }
 .cost-num { font-size: 40rpx; font-weight: 800; color: var(--accent); }

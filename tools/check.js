@@ -39,6 +39,167 @@ for (const id of G.IDS) {
 }
 assert(ST.games.ssq.study && ST.games.ssq.coldMulti.length, 'ssq study')
 
+// 8. 出码条件（filters.js）：与一套独立写的判断逻辑对拍
+{
+  const FL = require('../miniprogram/filters.js')
+  const rnd = n => Math.floor(Math.random() * n)
+  // 独立实现：判断一注前区是否满足条件（不复用 filters.js）
+  const ok = (g, v, c) => {
+    const bigFrom = g.kind === 'digits' ? 5 : g.pool[0] === 33 ? 17 : 18
+    const odd = v.filter(x => x % 2 === 1).length
+    const big = v.filter(x => x >= bigFrom).length
+    const sum = v.reduce((a, b) => a + b, 0)
+    const span = Math.max(...v) - Math.min(...v)
+    const sorted = v.slice().sort((a, b) => a - b)
+    const lian = sorted.some((x, i) => i > 0 && x === sorted[i - 1] + 1)
+    return v.every(x => !c.killF.includes(x)) && c.dan.every(d => v.includes(d)) &&
+      (c.odd == null || odd === c.odd) && (c.big == null || big === c.big) &&
+      (c.sum[0] == null || sum >= c.sum[0]) && (c.sum[1] == null || sum <= c.sum[1]) &&
+      (c.span[0] == null || span >= c.span[0]) && (c.span[1] == null || span <= c.span[1]) &&
+      (c.lian == null || (c.lian === 'some') === lian)
+  }
+  // 独立实现：笨办法数全部组合
+  const brute = (g, c) => {
+    let n = 0
+    if (g.kind === 'balls') {
+      const N = g.pool[0], f = g.front, idx = G.range(f, 0)
+      for (;;) {
+        if (ok(g, idx.map(i => i + 1), c)) n++
+        let i = f - 1
+        while (i >= 0 && idx[i] === N - f + i) i--
+        if (i < 0) break
+        idx[i]++
+        for (let j = i + 1; j < f; j++) idx[j] = idx[j - 1] + 1
+      }
+    } else {
+      const v = new Array(g.front).fill(0)
+      for (let t = 0; t < Math.pow(10, g.front); t++) {
+        let x = t
+        for (let i = g.front - 1; i >= 0; i--) { v[i] = x % 10; x = Math.floor(x / 10) }
+        if (ok(g, v, c)) n++
+      }
+    }
+    return n
+  }
+  const randomRaw = (g, light) => { // 随机条件；light = 条件少一点，免得常常 0 种
+    const vals = FL.frontValues(g), bvals = FL.backValues(g), f = g.front, bd = FL.bounds(g)
+    const fmt = x => (g.kind === 'balls' ? G.pad(x) : String(x))
+    const some = (arr, k) => arr.slice().sort(() => Math.random() - 0.5).slice(0, k).map(fmt).join(' ')
+    const raw = {}
+    if (Math.random() < 0.5) raw.killF = some(vals, rnd(light ? 4 : 8))
+    if (Math.random() < 0.4) raw.dan = some(vals.filter(x => !(raw.killF || '').split(' ').includes(fmt(x))), rnd(g.kind === 'balls' ? 3 : 2))
+    if (Math.random() < 0.5) raw.odd = String(rnd(f + 1))
+    if (Math.random() < 0.4) raw.big = String(rnd(f + 1))
+    if (Math.random() < 0.4) { const a = bd.sum[0] + rnd(bd.sum[1] - bd.sum[0]); raw.sumMin = a; raw.sumMax = a + rnd(light ? 60 : 30) }
+    if (Math.random() < 0.3) { const a = rnd(bd.span[1]); raw.spanMin = a; raw.spanMax = a + rnd(6) }
+    if (g.kind === 'balls' && Math.random() < 0.4) raw.lian = Math.random() < 0.5 ? 'none' : 'some'
+    if (g.back && Math.random() < 0.4) raw.killB = some(bvals, rnd(bvals.length - g.back + 1))
+    return raw
+  }
+  const t0 = Date.now()
+  // 8a 输入解析
+  assert.deepStrictEqual(FL.parse(G.GAMES.ssq, '07, 1、33 07 34 x', 'front'), { list: [1, 7, 33], bad: ['34', 'x'] })
+  assert.deepStrictEqual(FL.parse(G.GAMES.plw, '47 9', 'front'), { list: [4, 7, 9], bad: [] }, '数字类连写拆开')
+  assert.deepStrictEqual(FL.parse(G.GAMES.qxc, '12 0 15', 'back'), { list: [0, 12], bad: ['15'] }, '七星彩后区 0–14')
+  assert.deepStrictEqual(FL.normalize(G.GAMES.dlt, { dan: '36' }).errors, ['胆码里「36」不是有效号码'])
+  // 8b 组合数对拍：大乐透 / 排列5 多组，双色球 / 七星彩各几组（每组要扫 100 万个）
+  let pairs = 0
+  for (const [id, times] of [['dlt', 40], ['plw', 60], ['ssq', 4], ['qxc', 3]]) {
+    const g = G.GAMES[id]
+    for (let i = 0; i < times; i++) {
+      const c = FL.normalize(g, randomRaw(g, false)).cond
+      assert.strictEqual(FL.count(g, c), brute(g, c), id + ' 组合数 ' + JSON.stringify(c))
+      pairs++
+    }
+  }
+  // 8c 出码：每注都满足条件、后区不含杀号、同批不重复、注数 = min(要的, 总数)
+  for (const id of G.IDS) {
+    const g = G.GAMES[id]
+    for (let i = 0; i < 25; i++) {
+      const c = FL.normalize(g, randomRaw(g, true)).cond
+      const r = FL.check(g, c, 'single')
+      const k = 1 + rnd(16)
+      const ts = G.pickWith(id, k, null, c)
+      if (!r.ok) { assert.strictEqual(ts.length, 0, id + ' 不可行就不出'); continue }
+      assert.strictEqual(ts.length, Math.min(k, r.total), id + ' 注数 ' + JSON.stringify(c))
+      assert.strictEqual(new Set(ts.map(t => G.text(id, t))).size, ts.length, id + ' 同批不重复')
+      for (const t of ts) {
+        assert(ok(g, t.red.map(Number), c), id + ' 前区不满足 ' + G.text(id, t) + ' ' + JSON.stringify(c))
+        assert(t.red.length === g.front && t.blue.length === g.back && t.blue.every(b => !c.killB.includes(+b)), id + ' 后区 ' + G.text(id, t))
+        if (g.kind === 'balls') assert(t.red.every((x, j) => !j || +x > +t.red[j - 1]), id + ' 升序不重复')
+      }
+    }
+  }
+  // 8d 公平：只剩 6 种组合（排列5 杀到剩 2 个奇数 + 3 位偶数… 用大乐透杀到 6 个号 → C(6,5)=6 种），抽 1.2 万次各占约 1/6
+  {
+    const g = G.GAMES.dlt
+    const c = FL.normalize(g, { killF: G.range(29, 7).map(G.pad).join(' ') }).cond // 只留 01–06
+    assert.strictEqual(FL.count(g, c), 6)
+    const hit = {}
+    for (let i = 0; i < 12000; i++) { const k = FL.sample(g, c, 1)[0].join(); hit[k] = (hit[k] || 0) + 1 }
+    assert.strictEqual(Object.keys(hit).length, 6)
+    assert(Object.values(hit).every(n => n > 1700 && n < 2300), '各组合出现次数接近 2000：' + JSON.stringify(hit))
+  }
+  // 8e 组合不够：排列5 只剩 1 种 → 只出 1 注；大乐透前区 6 种 × 后区只剩 1 对 → 最多 6 注
+  assert.strictEqual(G.pickWith('plw', 5, null, FL.normalize(G.GAMES.plw, { killF: '0 1 2 3 4 5 6 7 8' }).cond).length, 1)
+  {
+    const c = FL.normalize(G.GAMES.dlt, { killF: G.range(29, 7).map(G.pad).join(' '), killB: G.range(10, 3).map(G.pad).join(' ') }).cond
+    const ts = G.pickWith('dlt', 10, null, c)
+    assert.strictEqual(ts.length, 6)
+    assert.strictEqual(new Set(ts.map(t => t.red.join())).size, 6, '6 种前区各一次')
+    assert(ts.every(t => t.blue.join() === '01,02'))
+  }
+  // 8f 不可能的条件：说清原因、不出码、很快结束
+  const why = (id, raw) => FL.check(G.GAMES[id], FL.normalize(G.GAMES[id], raw).cond, 'single').msg
+  assert.strictEqual(why('dlt', { killF: G.range(31, 1).map(G.pad).join(' ') }), '杀号后前区只剩 4 个，不够选 5 个')
+  assert.strictEqual(why('ssq', { dan: '07', killF: '07' }), '胆码和杀号冲突：07')
+  assert.strictEqual(why('ssq', { dan: '01 02 03 04 05 06 07' }), '胆码有 7 个，一注前区只有 6 个')
+  assert.strictEqual(why('plw', { odd: 2, killF: '0 2 4 6 8' }), '杀号后没有偶数了，凑不出 2奇3偶')
+  assert.strictEqual(why('ssq', { sumMin: 100, sumMax: 90 }), '和值的最小值比最大值还大')
+  assert.strictEqual(why('dlt', { killB: G.range(11, 1).map(G.pad).join(' ') }), '后区杀号后只剩 1 个，不够选 2 个')
+  assert.strictEqual(why('ssq', { odd: 6, sumMax: 30 }), '没有满足这些条件的号码，放宽一点试试') // 6 个奇数最小和 36
+  const tStart = Date.now()
+  assert.strictEqual(G.pickWith('ssq', 10, null, FL.normalize(G.GAMES.ssq, { odd: 6, sumMax: 30 }).cond).length, 0)
+  assert(Date.now() - tStart < 3000, '不可能的条件也要很快返回')
+  // 8g 双色球冷门 + 条件：冷门够就全是冷门；冷门不够用最冷的补齐（注数照样够）
+  {
+    const g = G.GAMES.ssq
+    const c = FL.normalize(g, { odd: 3 }).cond
+    const ts = G.pickWith('ssq', 10, null, c)
+    assert(ts.length === 10 && ts.every(t => score(t.red.map(Number), model) <= model.cut), '有条件时仍挑冷门')
+    const hot = model.weights.map((w, i) => [w, i + 1]).sort((a, b) => a[0] - b[0]).slice(0, 18).map(x => G.pad(x[1])).join(' ') // 杀掉最冷的 18 个
+    const c2 = FL.normalize(g, { killF: hot }).cond
+    const ts2 = G.pickWith('ssq', 10, null, c2)
+    assert(ts2.length === 10 && ts2.every(t => ok(g, t.red.map(Number), c2)), '冷门不够也出满 10 注')
+  }
+  // 8h 复式 + 条件：胆码在、杀号不在、注数与选号器一致
+  for (const id of G.IDS) {
+    const g = G.GAMES[id]
+    for (let i = 0; i < 30; i++) {
+      const raw = { killF: '', dan: '', killB: '' }
+      const vals = FL.frontValues(g)
+      const fmt = x => (g.kind === 'balls' ? G.pad(x) : String(x))
+      raw.killF = vals.slice().sort(() => Math.random() - 0.5).slice(0, rnd(4)).map(fmt).join(' ')
+      if (g.kind === 'balls') raw.dan = vals.filter(x => !raw.killF.split(' ').includes(fmt(x))).slice(0, rnd(3)).map(fmt).join(' ')
+      if (g.back) raw.killB = FL.backValues(g).slice(0, rnd(3)).map(fmt).join(' ')
+      const c = FL.normalize(g, raw).cond
+      const f = g.kind === 'balls' ? g.front + 1 + rnd(3) : 2, b = g.back ? g.back + rnd(2) : 0, p = g.kind === 'digits' ? 1 + rnd(g.front) : 0
+      const r = FL.check(g, c, 'multi', [f, b, p])
+      if (!r.ok) continue
+      const t = G.pickMultiWith(id, f, b, null, p, c)
+      assert.strictEqual(G.bets(id, t), G.sizeInfo(id, f, b, p).bets, id + ' 复式注数')
+      if (g.kind === 'balls') {
+        assert(t.red.length === f && c.dan.every(d => t.red.includes(G.pad(d))) && t.red.every(x => !c.killF.includes(+x)), id + ' 复式前区 ' + JSON.stringify(t))
+      } else assert(t.red.every(s => s.split('').every(x => !c.killF.includes(+x))), id + ' 复式数字 ' + JSON.stringify(t))
+      assert(t.blue.length === b && t.blue.every(x => !c.killB.includes(+x)), id + ' 复式后区')
+    }
+  }
+  // 8i 速度：双色球不加形态条件也要数 110 万个
+  const tc = Date.now()
+  FL.count(G.GAMES.ssq, FL.normalize(G.GAMES.ssq, { killF: '01' }).cond)
+  console.log(`出码条件：组合数对拍 ${pairs} 组一致；双色球数一遍 ${Date.now() - tc}ms；本节共 ${((Date.now() - t0) / 1000).toFixed(1)}s`)
+}
+
 // 2. 下期推算（北京时间）
 const bj = s => Date.parse(s + '+08:00')
 const up = (id, issue, date, now) => { const u = D.upcoming(id, { issue, date }, bj(now)); return [u.issue, u.text, u.missed] }

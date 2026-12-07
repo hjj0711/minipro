@@ -1,5 +1,6 @@
 // 四个彩种 tab 共用的页面：pages/<彩种>/<彩种>.js 里 Page(require('../game/game.js')('dlt'))
-const { GAMES, IDS, PRESETS, mark, bets, sizeInfo, text, pad, range, yuan } = require('../../games.js')
+const { GAMES, IDS, PRESETS, mark, bets, sizeInfo, text, pad, range, yuan, pickWith, pickMultiWith } = require('../../games.js')
+const F = require('../../filters.js')
 const draws = require('../../draws.js')
 const STATS = require('../../stats.js') // tools/backtest.js 生成的回测数据
 const records = require('../../records.js')
@@ -80,6 +81,30 @@ module.exports = id => {
   const KEY = 'tickets.' + id
   const M = g.multi
   const presets = PRESETS[id].map(([f, b, p = 0]) => Object.assign({ f, b, p }, sizeInfo(id, f, b, p)))
+  // 出码条件（胆码、杀号、奇偶、大小、和值、跨度、连号）：输入框原文存本机，开关关掉时不生效但不清空
+  const CKEY = 'cond.v1.' + id
+  const EMPTY = { dan: '', killF: '', killB: '', odd: '', big: '', sumMin: '', sumMax: '', spanMin: '', spanMax: '', lian: '' }
+  const bd = F.bounds(g)
+  const bigFrom = F.bigFrom(g)
+  const copt = {
+    isBall: g.kind === 'balls', hasBack: g.back > 0,
+    odds: range(g.front + 1, 0).map(k => ({ v: String(k), label: `${k}奇${g.front - k}偶` })),
+    bigs: range(g.front + 1, 0).map(k => ({ v: String(k), label: `${k}大${g.front - k}小` })),
+    bigHint: g.kind === 'balls' ? `大号 ${pad(bigFrom)}–${g.pool[0]}` : '大数 5–9',
+    sumHint: bd.sum, spanHint: bd.span,
+  }
+  function condSummary(c) { // 开关旁边的一行摘要
+    const parts = []
+    if (c.dan.length) parts.push((g.kind === 'balls' ? '胆' : '含') + c.dan.length)
+    if (c.killF.length) parts.push('杀' + c.killF.length)
+    if (c.killB.length) parts.push('后杀' + c.killB.length)
+    if (c.odd != null) parts.push(`${c.odd}奇${g.front - c.odd}偶`)
+    if (c.big != null) parts.push(`${c.big}大${g.front - c.big}小`)
+    if (c.sum[0] != null || c.sum[1] != null) parts.push(`和${c.sum[0] == null ? '' : c.sum[0]}–${c.sum[1] == null ? '' : c.sum[1]}`)
+    if (c.span[0] != null || c.span[1] != null) parts.push(`跨${c.span[0] == null ? '' : c.span[0]}–${c.span[1] == null ? '' : c.span[1]}`)
+    if (c.lian) parts.push(c.lian === 'none' ? '无连号' : '有连号')
+    return parts.length ? parts.join(' · ') : '未设置'
+  }
 
   return {
     data: {
@@ -91,6 +116,8 @@ module.exports = id => {
       sheet: false, info: algoInfo(id),
       mode: 'single', mf: M.init[0], mb: M.init[1], mp: M.init[2] || 0, mi: sizeInfo(id, ...M.init), presets,
       m: { labels: M.labels, front: M.front, back: M.back, positions: M.positions || null, hasBack: M.back[1] > 0 },
+      lim: { front: M.front, back: M.back }, // 复式步进器的范围（开了杀号会收紧）
+      condOn: false, cf: Object.assign({}, EMPTY), cinfo: { ok: true, msg: '' }, condSum: '未设置', copt,
     },
 
     onLoad() {
@@ -100,7 +127,47 @@ module.exports = id => {
       const saved = wx.getStorageSync(KEY) || null
       if (saved && !saved.bets) saved.bets = saved.tickets.length // 旧版本只有单式
       this.setData({ saved, shown: saved ? saved.tickets.map(show) : [], status: this.draw ? 'ok' : 'loading' })
+      const cs = wx.getStorageSync(CKEY)
+      if (cs) this.setData({ condOn: !!cs.on, cf: Object.assign({}, EMPTY, cs.cf) })
+      this.updateCond()
     },
+
+    // ---- 出码条件 ----
+    cond() { return F.normalize(g, this.data.cf) },
+    updateCond() { // 重新检查条件：能不能出、剩多少组合；收紧复式步进器；存本机
+      wx.setStorageSync(CKEY, { on: this.data.condOn, cf: this.data.cf })
+      const { cond, errors } = this.cond()
+      const on = this.data.condOn && F.isActive(cond)
+      const multi = this.data.mode === 'multi'
+      let lim = { front: M.front, back: M.back }
+      let cinfo = { ok: true, msg: '' }
+      if (this.data.condOn) {
+        const r = F.check(g, cond, multi ? 'multi' : 'single', [this.data.mf, this.data.mb, this.data.mp])
+        cinfo = errors.length ? { ok: false, msg: errors.join('；') } : { ok: r.ok, msg: on ? r.msg : '还没设置条件，出码和平常一样' }
+        if (on) { // 复式能选的个数不能超过杀号后剩下的
+          const lo = g.kind === 'balls' ? Math.max(M.front[0], Math.min(cond.dan.length, M.front[1])) : M.front[0]
+          lim = { front: [lo, Math.max(lo, Math.min(M.front[1], r.frontPool))], back: [M.back[0], Math.max(M.back[0], Math.min(M.back[1], r.backPool))] }
+        }
+      }
+      const presets = this.data.presets.map(p => Object.assign({}, p, { off: p.f < lim.front[0] || p.f > lim.front[1] || p.b > lim.back[1] }))
+      this.setData({ cinfo, lim, presets, condSum: this.data.condOn ? condSummary(cond) : '关' })
+      // 当前复式个数超出新范围：夹回去（会再检查一次）
+      const f = Math.min(lim.front[1], Math.max(lim.front[0], this.data.mf))
+      const b = Math.min(lim.back[1], Math.max(lim.back[0], this.data.mb))
+      if (f !== this.data.mf || b !== this.data.mb) this.sizes(f, b, this.data.mp)
+    },
+    onCondSwitch(e) { this.setData({ condOn: e.detail.value }); this.updateCond() },
+    onCondInput(e) { // 打字时稍等一下再算（双色球要数 110 万个组合）
+      this.setData({ ['cf.' + e.currentTarget.dataset.k]: e.detail.value })
+      clearTimeout(this.condTimer)
+      this.condTimer = setTimeout(() => this.updateCond(), 300)
+    },
+    onCondPick(e) { // 奇偶 / 大小 / 连号的选项，再点一次取消
+      const { k, v } = e.currentTarget.dataset
+      this.setData({ ['cf.' + k]: this.data.cf[k] === String(v) ? '' : String(v) })
+      this.updateCond()
+    },
+    onCondClear() { this.setData({ cf: Object.assign({}, EMPTY) }); this.updateCond() },
 
     onShow() { // tab 页不会销毁：每次显示都刷新倒计时，并拉新开奖（自带节流，没新开奖不联网）
       wx.setNavigationBarColor({ frontColor: g.theme.nav[0], backgroundColor: g.theme.nav[1] })
@@ -172,22 +239,35 @@ module.exports = id => {
 
     onCount(e) { this.setData({ count: e.detail.value }) },
 
-    onMode(e) { this.setData({ mode: e.currentTarget.dataset.mode }) },
+    onMode(e) { this.setData({ mode: e.currentTarget.dataset.mode }); this.updateCond() },
 
-    sizes(f, b, p) { this.setData({ mf: f, mb: b, mp: p, mi: sizeInfo(id, f, b, p) }) },
-    onStep(e) { // 复式 −/+：前区 / 后区个数、数字类的复式位数，夹在规则范围里
+    sizes(f, b, p) {
+      this.setData({ mf: f, mb: b, mp: p, mi: sizeInfo(id, f, b, p) })
+      if (this.data.condOn) this.updateCond() // 复式个数变了，重新检查够不够
+    },
+    onStep(e) { // 复式 −/+：前区 / 后区个数、数字类的复式位数，夹在规则（和杀号后剩余）范围里
       const { k, d } = e.currentTarget.dataset
-      const [lo, hi] = { mf: M.front, mb: M.back, mp: M.positions || [0, 0] }[k]
+      const [lo, hi] = { mf: this.data.lim.front, mb: this.data.lim.back, mp: M.positions || [0, 0] }[k]
       const v = { mf: this.data.mf, mb: this.data.mb, mp: this.data.mp }
       v[k] = Math.min(hi, Math.max(lo, v[k] + d))
       this.sizes(v.mf, v.mb, v.mp)
     },
-    onPreset(e) { const { f, b, p } = e.currentTarget.dataset; this.sizes(f, b, p || 0) },
+    onPreset(e) {
+      const { f, b, p, off } = e.currentTarget.dataset
+      if (off) return wx.showToast({ title: '杀号后号码不够这个复式', icon: 'none' })
+      this.sizes(f, b, p || 0)
+    },
 
     onPick() {
       const latest = this.draw
       const multi = this.data.mode === 'multi'
-      const tickets = multi ? [g.pickMulti(this.data.mf, this.data.mb, latest, this.data.mp)] : g.pick(this.data.count, latest)
+      const { cond, errors } = this.cond()
+      const useCond = this.data.condOn && F.isActive(cond)
+      if (useCond && (errors.length || !this.data.cinfo.ok)) return wx.showToast({ title: '条件有问题，看看提示', icon: 'none' })
+      const tickets = !useCond ? (multi ? [g.pickMulti(this.data.mf, this.data.mb, latest, this.data.mp)] : g.pick(this.data.count, latest))
+        : multi ? [pickMultiWith(id, this.data.mf, this.data.mb, latest, this.data.mp, cond)] : pickWith(id, this.data.count, latest, cond)
+      if (!tickets.length) return wx.showToast({ title: '没有满足条件的号码', icon: 'none' })
+      if (!multi && tickets.length < this.data.count) wx.showToast({ title: `条件下只有 ${tickets.length} 注不同的号`, icon: 'none' })
       const d = new Date()
       const saved = {
         tickets, sign: sign(), issue: this.data.next.issue, at: `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`,

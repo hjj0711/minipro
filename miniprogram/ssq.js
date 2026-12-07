@@ -29,10 +29,10 @@ function pick(k, m = M) {
 // 打分逐号相加，所以全部 C(R,6) 个子组合的平均分 = 6/R × 这 R 个号的分之和；
 // 要求这个平均分也落在单式的冷门线以下，蓝球取最冷的 B 个。
 // ponytail: 用平均分近似「平均分奖人数」（人数 ∝ e^分，严格该比 e^分 的平均）；R 越大越难全冷，取尝试中最冷的一组
-function pickMulti(R, B, m = M) {
+function pickMulti(R, B, m = M, opt = {}) { // opt.sample：自定义抽法（带条件时只在胆码 + 杀号范围内抽）
   let best = null
   for (let i = 0; i < 20000; i++) {
-    const red = sample(R)
+    const red = opt.sample ? opt.sample() : sample(R)
     const avg = score(red, m) * 6 / R
     if (!best || avg < best.avg) best = { red, avg }
     if (avg <= m.cut) break

@@ -3,6 +3,7 @@
 //   球类：red / blue 是号码数组，个数多于规定就是复式（如双色球 8 红 2 蓝）
 //   数字类：red 每位一个字符串，多个字就是该位复式（'137' = 这一位选 1、3、7）；blue 是后区号码数组
 const ssq = require('./ssq.js')
+const F = require('./filters.js')
 
 const pad = n => (n < 10 ? '0' : '') + n
 // 金额：11.75 亿 / 3460 万 / 5000 元
@@ -154,6 +155,52 @@ function sizeInfo(id, f, b, p) {
 }
 
 // 常用复式（选号器上的快捷按钮）
+// ---- 带条件出码（胆码、杀号、奇偶、大小、和值、跨度、连号，见 filters.js）----
+// 后区可选项（按出码顺序）：双色球按冷门从冷到热；大乐透是全部两两组合（打乱）；七星彩是全部号码（打乱）
+function backOptions(id, c, latest) {
+  const g = GAMES[id]
+  const pool = F.backValues(g).filter(x => c.killB.indexOf(x) < 0)
+  if (id === 'ssq') return ssqModel(latest).blues.filter(b => pool.indexOf(b) >= 0).map(b => [pad(b)])
+  if (id === 'dlt') { const out = []; for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) out.push([pad(pool[i]), pad(pool[j])]); return shuffle(out) }
+  if (id === 'qxc') return shuffle(pool.map(x => [String(x)]))
+  return [[]]
+}
+const ssqModel = latest => (latest ? ssq.withPrev(latest.red.map(Number)) : ssq.model)
+const asFront = (g, v) => (g.kind === 'balls' ? v.map(pad) : v.map(String))
+
+// 单式：在满足条件的前区组合里等概率抽 k 个不同的（双色球优先冷门），后区按各彩种规则同批不重复。
+// 满足条件的注数不够 k 注时只出这么多（返回的数组会短于 k），绝不重复、绝不死循环
+function pickWith(id, k, latest, c) {
+  const g = GAMES[id]
+  const backs = backOptions(id, c, latest)
+  const n = F.count(g, c)
+  if (!n || !backs.length) return []
+  k = Math.min(k, n * backs.length)
+  let fronts
+  if (id === 'ssq') { const m = ssqModel(latest); fronts = F.sample(g, c, Math.min(k, n), v => ssq.score(v, m), m.cut) } else fronts = F.sample(g, c, Math.min(k, n))
+  const N = fronts.length
+  // 前区够用：每注不同前区，后区按顺序轮换；前区不够：前区循环，后区每轮换一个 → (前区, 后区) 两两不同
+  return range(k, 0).map(i => ({ red: asFront(g, fronts[i % N]), blue: backs[(N >= k ? i : Math.floor(i / N)) % backs.length] }))
+}
+
+// 复式 + 条件：只用胆码和杀号（形态条件对复式不成立）
+function pickMultiWith(id, f, b, latest, p, c) {
+  const g = GAMES[id]
+  const backPool = F.backValues(g).filter(x => c.killB.indexOf(x) < 0)
+  if (g.kind === 'balls') {
+    const blue = id === 'ssq' ? ssqModel(latest).blues.filter(x => backPool.indexOf(x) >= 0).slice(0, b) : shuffle(backPool.slice()).slice(0, b)
+    if (id === 'ssq') { // 冷门复式：在胆码 + 杀号范围内找子组合平均最冷的一组
+      const t = ssq.pickMulti(f, b, ssqModel(latest), { sample: () => F.multiFront(g, c, f) })
+      return { red: t.red.map(pad), blue: blue.sort((x, y) => x - y).map(pad) }
+    }
+    return { red: F.multiFront(g, c, f).map(pad), blue: blue.sort((x, y) => x - y).map(pad) }
+  }
+  const digitPool = F.frontValues(g).filter(x => c.killF.indexOf(x) < 0)
+  const multi = shuffle(range(g.front, 0)).slice(0, p || 0)
+  const red = range(g.front, 0).map(i => shuffle(digitPool.slice()).slice(0, multi.indexOf(i) >= 0 ? f : 1).sort((x, y) => x - y).join(''))
+  return { red, blue: shuffle(backPool.slice()).slice(0, b).sort((x, y) => x - y).map(String) }
+}
+
 const PRESETS = {
   ssq: [[7, 1], [8, 1], [9, 1], [6, 2], [7, 2], [10, 1]],
   dlt: [[6, 2], [5, 3], [7, 2], [6, 3], [5, 4], [8, 2]],
@@ -231,4 +278,4 @@ function text(id, t) {
   return front + (b.length ? ' + ' + (GAMES[id].kind === 'balls' ? b.join(' ') : many(b)) : '')
 }
 
-module.exports = { GAMES, IDS, NAMES, levelName, yuan, PRESETS, mark, bets, isMulti, label, sizeInfo, breakdown, prize, level, selection, text, pad, range }
+module.exports = { GAMES, IDS, NAMES, levelName, yuan, PRESETS, pickWith, pickMultiWith, mark, bets, isMulti, label, sizeInfo, breakdown, prize, level, selection, text, pad, range }
