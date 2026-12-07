@@ -1,13 +1,10 @@
 /* 头图主题：每个彩种一套（头图 images/<彩种>.png 由 tools/art.py 画） */
-.theme-ssq { --hero-bg: linear-gradient(135deg, #FFF4F1 0%, #FFFDF7 50%, #EEF1FD 100%); --hero-fg: #1F1B16; --hero-sub: #6B5E4B; --hero-accent: #B4232B; --hero-line: #E7DCC3; --qian-bg: rgba(255, 253, 247, .75); --art-opacity: .28; }
-.theme-dlt { --hero-bg: linear-gradient(135deg, #FFF9EC 0%, #FCE7BE 100%); --hero-fg: #1F1B16; --hero-sub: #6B5E4B; --hero-accent: #854D0E; --hero-line: #EBCB8B; --qian-bg: rgba(255, 249, 236, .8); --art-opacity: .55; }
-.theme-qxc { --hero-bg: linear-gradient(160deg, #0B1026 0%, #1E1B4B 100%); --hero-fg: #F8FAFC; --hero-sub: #C7D2FE; --hero-accent: #FBBF24; --hero-line: rgba(199, 210, 254, .35); --qian-bg: rgba(11, 16, 38, .55); --art-opacity: 1; }
-.theme-plw { --hero-bg: linear-gradient(135deg, #F1F8F2 0%, #FBF7EA 100%); --hero-fg: #1F1B16; --hero-sub: #6B5E4B; --hero-accent: #0F766E; --hero-line: #CFE0D2; --qian-bg: rgba(241, 248, 242, .8); --art-opacity: .45; }
+.theme-ssq { --hero-bg: linear-gradient(135deg, #FFF4F1 0%, #FFFDF7 50%, #EEF1FD 100%); --hero-fg: #1F1B16; --hero-sub: #6B5E4B; --hero-accent: #B4232B; --art-opacity: .28; }
+.theme-dlt { --hero-bg: linear-gradient(135deg, #FFF9EC 0%, #FCE7BE 100%); --hero-fg: #1F1B16; --hero-sub: #6B5E4B; --hero-accent: #854D0E; --art-opacity: .55; }
+.theme-qxc { --hero-bg: linear-gradient(160deg, #0B1026 0%, #1E1B4B 100%); --hero-fg: #F8FAFC; --hero-sub: #C7D2FE; --hero-accent: #FBBF24; --art-opacity: 1; }
+.theme-plw { --hero-bg: linear-gradient(135deg, #F1F8F2 0%, #FBF7EA 100%); --hero-fg: #1F1B16; --hero-sub: #6B5E4B; --hero-accent: #0F766E; --art-opacity: .45; }
 
-.hero {
-  position: relative; overflow: hidden; padding: 36rpx 32rpx 32rpx; border-radius: 16rpx;
-  background: var(--hero-bg); color: var(--hero-fg); border: 1rpx solid var(--line);
-}
+.hero { position: relative; overflow: hidden; padding: 36rpx 32rpx 24rpx; border-radius: 16rpx; background: var(--hero-bg); color: var(--hero-fg); }
 .hero-art { position: absolute; right: -56rpx; top: -48rpx; width: 360rpx; height: 360rpx; opacity: var(--art-opacity); }
 .hero-body { position: relative; display: flex; flex-direction: column; } /* 压在头图上面 */
 .hero-top { display: flex; align-items: center; }
@@ -19,30 +16,70 @@
 .hero-issue { font-size: 56rpx; font-weight: 800; margin-top: 16rpx; }
 .hero-time { font-size: 28rpx; margin-top: 8rpx; }
 .hero-left { color: var(--hero-accent); font-weight: 700; }
+/* 奖池：上期开奖后滚入本期的余额 */
+.hero-pool { display: flex; align-items: baseline; margin-top: 12rpx; }
+.pool-label { font-size: 26rpx; color: var(--hero-sub); margin-right: 12rpx; }
+.pool-num { font-size: 40rpx; font-weight: 800; color: var(--hero-accent); }
+.pool-tag { margin-left: 16rpx; padding: 2rpx 14rpx; border-radius: 999rpx; font-size: 24rpx; color: var(--hero-accent); box-shadow: inset 0 0 0 2rpx var(--hero-accent); }
 
-.qian {
-  display: flex; align-items: center; min-height: 88rpx; margin-top: 24rpx; padding: 0 20rpx;
-  border: 2rpx dashed var(--hero-line); border-radius: 12rpx; background: var(--qian-bg); font-size: 26rpx; line-height: 1.5;
-}
+/* 签文：一行字，不加框（点一下换一支） */
+.qian { display: flex; align-items: center; min-height: 88rpx; margin-top: 12rpx; font-size: 26rpx; line-height: 1.5; }
 .qian-tag {
-  flex-shrink: 0; width: 44rpx; height: 44rpx; line-height: 44rpx; margin-right: 16rpx; border-radius: 50%;
-  background: var(--ink); color: #F2C94C; font-size: 24rpx; text-align: center;
+  flex-shrink: 0; width: 40rpx; height: 40rpx; line-height: 40rpx; margin-right: 14rpx; border-radius: 50%;
+  background: var(--ink); color: #F2C94C; font-size: 22rpx; text-align: center;
 }
 .theme-qxc .qian-tag { background: #FBBF24; color: #1E1B4B; }
 
-.tip { margin-top: 16rpx; }
-.link {
-  display: flex; justify-content: space-between; align-items: center; height: 88rpx; margin-top: 24rpx;
-  border-top: 1rpx solid var(--line); font-size: 28rpx; color: var(--accent);
+/* 上期开奖：往期入口在标题行右边 */
+.head-sub { margin-left: 16rpx; }
+.more { padding: 20rpx 0 20rpx 24rpx; margin: -20rpx 0; font-size: 26rpx; color: var(--accent); } /* 热区 ≥ 88rpx */
+.inline-state { display: flex; align-items: center; justify-content: space-between; }
+.tip { margin-top: 12rpx; }
+
+/* 选号卡：标题 + 单式/复式开关 */
+.pick-top { display: flex; justify-content: space-between; align-items: center; }
+.mode { position: relative; display: flex; padding: 6rpx; border-radius: 999rpx; background: var(--paper); }
+.mode-item { position: relative; height: 76rpx; line-height: 76rpx; text-align: center; font-size: 26rpx; color: var(--muted); transition: color .25s ease; }
+.mode-item.single { width: 172rpx; } /* 两个选项按字数给宽度，不平均分 */
+.mode-item.multi { width: 104rpx; }
+.mode-item.on { color: #fff; font-weight: 700; }
+.mode-thumb { /* 滑块：位置由 single / multi 决定，弹性过渡（略微回弹） */
+  position: absolute; top: 6rpx; height: 76rpx; border-radius: 999rpx;
+  background: linear-gradient(135deg, var(--btn-from), var(--btn-to)); box-shadow: 0 6rpx 16rpx var(--btn-shadow);
+  transition: left .38s cubic-bezier(.34, 1.56, .64, 1), width .38s cubic-bezier(.34, 1.56, .64, 1);
 }
-.chev { font-size: 40rpx; color: var(--muted); }
+.mode-thumb.single { left: 6rpx; width: 172rpx; }
+.mode-thumb.multi { left: 178rpx; width: 104rpx; }
+.pane { animation: rise .3s ease-out; } /* 切换后内容淡入上滑 */
+@keyframes rise { from { opacity: 0; transform: translateY(16rpx); } }
+.count-row { margin-top: 28rpx; }
+.count-num { font-size: 40rpx; font-weight: 800; color: var(--accent); }
+.pick-slider { margin-top: 12rpx; }
+.presets { display: flex; flex-wrap: wrap; margin: 24rpx -8rpx 4rpx 0; }
+.preset {
+  margin: 0 12rpx 12rpx 0; padding: 0 20rpx; height: 64rpx; line-height: 64rpx; border-radius: 999rpx;
+  background: var(--paper); font-size: 26rpx; color: var(--ink);
+}
+.preset.on { background: var(--card); box-shadow: inset 0 0 0 2rpx var(--accent); color: var(--accent); font-weight: 700; }
+.step-row { display: flex; align-items: center; height: 96rpx; }
+.step-row.off { opacity: .4; } /* 复式位数为 0 时「每位几个」不起作用 */
+.step-label { width: 160rpx; font-size: 28rpx; font-weight: 700; }
+.stepper { display: flex; align-items: center; border-radius: 12rpx; overflow: hidden; background: var(--paper); }
+.step-btn { width: 88rpx; height: 72rpx; line-height: 72rpx; text-align: center; font-size: 40rpx; color: var(--ink); }
+.step-btn.dis { color: var(--line); }
+.step-val { width: 88rpx; text-align: center; font-size: 34rpx; font-weight: 800; }
+.step-range { margin-left: auto; }
+.how { display: block; margin-top: 8rpx; font-size: 24rpx; color: var(--muted); line-height: 1.5; } /* 注数怎么算出来的 */
+.how.warn { color: var(--red); }
 
-.sign { display: block; margin: -8rpx 0 16rpx; color: var(--accent); font-size: 26rpx; }
-.note { margin: 40rpx 8rpx 0; line-height: 1.6; }
+/* 出码结果：金额在标题行右边 */
+.result-head { margin-bottom: 4rpx; }
+.cost-num { font-size: 40rpx; font-weight: 800; color: var(--accent); }
+.result-sub { display: block; }
+.sign { display: block; margin: 4rpx 0 12rpx; color: var(--accent); font-size: 24rpx; }
+.ticket .nums { flex: 1; }
 
-/* 选号卡：单式 / 复式 */
-.pick-top { margin-bottom: 20rpx; }
-.pick-slider { margin-top: 28rpx; }
+.footer { margin: 36rpx 0 8rpx; text-align: center; }
 
 /* 算法按钮：标题 + 慢慢转的八卦，点开居中弹窗 */
 .algo-btn { display: flex; align-items: center; padding: 20rpx 0; margin: -20rpx 0; } /* 热区 ≥ 88rpx */
@@ -63,32 +100,4 @@
 .stat-row { display: flex; justify-content: space-between; align-items: baseline; padding: 14rpx 0; border-bottom: 1rpx solid var(--line); }
 .stat-v { font-size: 28rpx; font-weight: 700; color: var(--accent); }
 .sheet-foot { display: block; margin-top: 16rpx; line-height: 1.5; }
-@media (prefers-reduced-motion: reduce) { .algo-spin, .sheet-ico, .sheet { animation: none; } }
-.presets { display: flex; flex-wrap: wrap; margin: 20rpx -8rpx 8rpx 0; }
-.preset {
-  margin: 0 12rpx 12rpx 0; padding: 0 20rpx; height: 64rpx; line-height: 64rpx; border-radius: 999rpx;
-  border: 2rpx solid var(--line); background: var(--card); font-size: 26rpx; color: var(--ink);
-}
-.preset.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
-
-.step-row { display: flex; align-items: center; height: 96rpx; border-bottom: 1rpx solid var(--line); }
-.step-label { width: 160rpx; font-size: 30rpx; font-weight: 700; }
-.stepper { display: flex; align-items: center; border: 2rpx solid var(--line); border-radius: 12rpx; overflow: hidden; }
-.step-btn { width: 88rpx; height: 72rpx; line-height: 72rpx; text-align: center; font-size: 40rpx; color: var(--ink); background: var(--paper); }
-.step-btn.dis { color: var(--line); }
-.step-val { width: 96rpx; text-align: center; font-size: 36rpx; font-weight: 800; }
-.step-range { margin-left: auto; }
-
-.sum { margin-top: 24rpx; padding: 20rpx 24rpx; border-radius: 12rpx; background: var(--paper); }
-.sum-main { display: flex; justify-content: space-between; align-items: baseline; }
-.sum-label { font-size: 30rpx; font-weight: 700; }
-.sum-num { font-size: 34rpx; font-weight: 800; color: var(--accent); }
-.sum-how { display: block; margin-top: 6rpx; font-size: 24rpx; color: var(--muted); }
-.sum.warn .sum-num, .warn-text { color: var(--red); }
-.multi-note { display: block; margin-top: 16rpx; line-height: 1.5; }
-/* 投注金额：出码结果里最醒目的一行 */
-.cost-bar { display: flex; align-items: baseline; margin-top: 20rpx; padding: 16rpx 24rpx; border-radius: 12rpx; background: var(--paper); }
-.cost-label { font-size: 26rpx; font-weight: 700; }
-.cost-num { margin-left: 16rpx; font-size: 40rpx; font-weight: 800; color: var(--accent); }
-.cost-how { margin-left: auto; }
-.ticket .nums { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .algo-spin, .sheet-ico, .sheet, .pane { animation: none; } .mode-thumb { transition: none; } }

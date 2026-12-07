@@ -50,5 +50,5 @@
     </view>
   </view>
 
-  <view class="muted note" wx:if="{{rows.length}}">记录只存在本机微信里。标「已核奖」的由服务器按官方开奖核对；结果仅供参考，以官方公告为准。</view>
+  <view class="muted note" wx:if="{{rows.length}}">记录只存在本机 · 结果以官方公告为准</view>
 </view>

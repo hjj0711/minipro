@@ -9,6 +9,8 @@ page {
   --line: #E7DCC3;
   --red: #D7362B;
   --blue: #1E40AF;
+  --accent: #B4232B; /* 没有彩种主题的页面（我的）用双色球的朱红 */
+  --btn-from: #D23A2F; --btn-to: #A81F28; --btn-shadow: rgba(168, 31, 40, .28);
   background: var(--paper);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
@@ -16,7 +18,7 @@ page {
 }
 
 .page { padding: 24rpx 24rpx 48rpx; min-height: 100vh; box-sizing: border-box; background: var(--paper); } /* tab 页的底部安全区由 tabBar 负责 */
-.card { background: var(--card); border: 1rpx solid var(--line); border-radius: 16rpx; padding: 32rpx; margin-top: 24rpx; }
+.card { background: var(--card); border-radius: 16rpx; padding: 32rpx; margin-top: 20rpx; box-shadow: 0 2rpx 12rpx rgba(31, 27, 22, .05); } /* 不描边，只留很淡的阴影 */
 .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24rpx; }
 .card-title { font-size: 32rpx; font-weight: 700; }
 .muted { color: var(--muted); font-size: 24rpx; }
@@ -36,17 +38,23 @@ page {
 .nums .num.miss { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 2rpx var(--line); } /* 开奖后没中 */
 .num.red.off { background: transparent; color: var(--red); box-shadow: inset 0 0 0 2rpx var(--red); } /* 选号盘未选 */
 .num.blue.off { background: transparent; color: var(--blue); box-shadow: inset 0 0 0 2rpx var(--blue); }
-.ticket { display: flex; align-items: center; padding: 14rpx 0; border-bottom: 1rpx solid var(--line); }
+.ticket { display: flex; align-items: center; padding: 8rpx 0; } /* 号码行之间靠间距分开，不画线 */
 .idx { width: 44rpx; color: var(--muted); font-size: 24rpx; flex-shrink: 0; }
 
 /* 分段切换（单式/复式、录入页的彩种） */
-.seg { display: flex; background: var(--card); border: 1rpx solid var(--line); border-radius: 12rpx; padding: 6rpx; }
-.seg-item { flex: 1; height: 76rpx; line-height: 76rpx; text-align: center; border-radius: 8rpx; font-size: 28rpx; color: var(--muted); }
-.seg-item.on { background: var(--ink); color: #F2C94C; font-weight: 700; }
+.seg { display: flex; background: var(--paper); border-radius: 999rpx; padding: 6rpx; }
+.seg-item { flex: 1; height: 76rpx; line-height: 76rpx; text-align: center; border-radius: 999rpx; font-size: 28rpx; color: var(--muted); transition: all .25s ease; }
+.seg-item.on { background: var(--card); color: var(--accent); font-weight: 700; box-shadow: 0 4rpx 12rpx rgba(31, 27, 22, .08); }
 
 /* 微信规范：一个页面只有一个主按钮，其余用次按钮 */
 button.btn-primary, button.btn-plain { width: 100% !important; height: 88rpx; line-height: 88rpx; padding: 0; border-radius: 12rpx; font-size: 32rpx; }
-button.btn-primary { background: var(--ink); color: #F2C94C; font-weight: 700; margin-top: 32rpx; letter-spacing: 2rpx; }
+/* 主按钮：跟彩种主题色的渐变胶囊 + 柔和投影，按下轻轻缩一下 */
+button.btn-primary {
+  margin-top: 32rpx; border-radius: 999rpx; color: #fff; font-weight: 700; letter-spacing: 2rpx;
+  background: linear-gradient(135deg, var(--btn-from), var(--btn-to)); box-shadow: 0 10rpx 24rpx var(--btn-shadow);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+button.btn-primary.pressed { opacity: 1; transform: scale(.97); box-shadow: 0 4rpx 12rpx var(--btn-shadow); }
 button.btn-plain { background: var(--card); color: var(--ink); border: 2rpx solid var(--line); margin-top: 24rpx; font-size: 28rpx; }
 button.btn-primary::after, button.btn-plain::after { border: none; }
 .btn-row { display: flex; margin-top: 24rpx; }
@@ -63,10 +71,10 @@ button.btn-plain.gold { color: var(--gold); border-color: var(--gold); }
 .state { display: flex; flex-direction: column; align-items: center; padding: 24rpx 0; }
 
 /* 各彩种主题（按名字和玩法）：强调色、页面底色、数字类号码色。只给没「没中」的号上色（模板里 on 类） */
-.theme-ssq { --accent: #B4232B; --paper: #F6F0E1; }
-.theme-dlt { --accent: #9A5B06; --paper: #F8EFDD; }
-.theme-qxc { --accent: #4338CA; --paper: #EDEEF5; }
-.theme-plw { --accent: #0F766E; --paper: #EEF3EA; }
+.theme-ssq { --accent: #B4232B; --paper: #F6F0E1; --btn-from: #D23A2F; --btn-to: #A81F28; --btn-shadow: rgba(168, 31, 40, .28); } /* 朱红 */
+.theme-dlt { --accent: #9A5B06; --paper: #F8EFDD; --btn-from: #B45309; --btn-to: #8A3A0B; --btn-shadow: rgba(138, 58, 11, .28); } /* 琥珀 */
+.theme-qxc { --accent: #4338CA; --paper: #EDEEF5; --btn-from: #5B50E8; --btn-to: #312E81; --btn-shadow: rgba(49, 46, 129, .32); } /* 靛紫 */
+.theme-plw { --accent: #0F766E; --paper: #EEF3EA; --btn-from: #0F7F74; --btn-to: #0B5E57; --btn-shadow: rgba(11, 94, 87, .28); } /* 青绿 */
 .theme-qxc .digits .num.on { background: #312E81; } /* 七星彩：夜空靛蓝 */
 .theme-plw .digits .num.on.p0 { background: #1F6F5C; } /* 排列5 五行相生：木·青 */
 .theme-plw .digits .num.on.p1 { background: #B91C1C; } /* 火·赤 */

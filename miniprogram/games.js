@@ -5,6 +5,8 @@
 const ssq = require('./ssq.js')
 
 const pad = n => (n < 10 ? '0' : '') + n
+// 金额：11.75 亿 / 3460 万 / 5000 元
+const yuan = x => (x >= 1e8 ? (x / 1e8).toFixed(2) + ' 亿' : x >= 1e4 ? Math.round(x / 1e4) + ' 万' : Math.round(x) + ' 元')
 const rand = n => Math.floor(Math.random() * n)
 const range = (n, from) => Array.from({ length: n }, (_, i) => i + from)
 function shuffle(a) {
@@ -13,7 +15,9 @@ function shuffle(a) {
 }
 const balls = (n, k) => shuffle(range(n, 1)).slice(0, k).sort((a, b) => a - b).map(pad)
 const digits = k => Array.from({ length: k }, () => String(rand(10)))
-const digitSets = (positions, k) => Array.from({ length: positions }, () => shuffle(range(10, 0)).slice(0, k).sort((a, b) => a - b).join(''))
+const digitSet = k => shuffle(range(10, 0)).slice(0, k).sort((a, b) => a - b).join('')
+// 数字类复式：随机挑 p 位、每位选 k 个数，其余位各 1 个
+const digitTicket = (positions, k, p) => { const multi = shuffle(range(positions, 0)).slice(0, p); return range(positions, 0).map(i => digitSet(multi.indexOf(i) >= 0 ? k : 1)) }
 const C = (n, k) => { if (k < 0 || k > n) return 0; let r = 1; for (let i = 0; i < k; i++) r = (r * (n - i)) / (i + 1); return Math.round(r) }
 // 各奖级单注奖金。接口目前不给奖金：固定奖用规则金额，浮动奖记 0（页面显示「浮动奖」）；
 // 接口哪天带上 prizes: [{ level, money }]，这里自动用真实金额
@@ -39,14 +43,16 @@ function batch(k, make, key, total) {
 // levels：'前区中几个+后区中几个' → 奖级。球类按号码算，数字类按位置算
 // anchor：从没联网时推算下期用的一期已知开奖
 // theme：按名字和玩法定的主题（标题、印章字、强调色、导航栏），配色在 app.wxss / game.wxss，头图由 tools/art.py 生成
-// multi：复式选号范围 [最少, 最多] 和默认值；数字类的 front 是「每位选几个」。pickMulti(前区, 后区, 上期) 出一注复式
+// multi：复式选号范围 [最少, 最多] 和默认值 init。pickMulti(前区, 后区, 上期, 复式位数) 出一注复式
+//   球类：front / back 是前区、后区选几个
+//   数字类：positions 是「几位多选」，front 是「多选的位每位选几个」，back 是后区选几个；init = [每位几个, 后区, 位数]
+//   （不要每位都多选：5 位各 3 个就是 3^5 = 243 注，实际买复式一般只在一两位上多选）
 const GAMES = {
   ssq: {
     name: '双色球', kind: 'balls', front: 6, back: 1, pool: [33, 16], issueLen: 7, days: [0, 2, 4], at: [21, 15],
     anchor: { issue: ssq.model.issue, date: ssq.model.date },
     theme: { title: '双色球 · 红蓝问卦', seal: '阴阳', accent: '#B4232B', nav: ['#000000', '#F6F0E1'] }, // 双色 = 阴阳
     algo: '冷门出码',
-    note: '玄学负责快乐，数学负责概率：冷门组合中奖概率不变，中大奖时分奖的人少；同批蓝球不重复，每期至少中一注的概率更高。理性购彩。',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '2+1': 6, '1+1': 6, '0+1': 6 },
     // 福运奖是第 7 级（开奖数据和后端核奖都用 level 7）；只在后端核奖结果里出现，本地兜底不算它
     levelNames: { 7: '福运奖' },
@@ -67,7 +73,6 @@ const GAMES = {
     anchor: { issue: '26138', date: '2026-12-02' },
     theme: { title: '大乐透 · 招财进宝', seal: '招财', accent: '#9A5B06', nav: ['#000000', '#F8EFDD'] }, // 乐透 = 好彩头
     algo: '随机出码',
-    note: '玄学负责快乐，数学负责概率：随机出码与任何选号方法中奖概率相同；同批后区组合不重复，每期至少中一注的概率更高。理性购彩。',
     // 2026 年 2 月新规：7 个奖级、13 个中奖条件（据媒体报道整理，以官方公告为准）
     levels: { '5+2': 1, '5+1': 2, '5+0': 3, '4+2': 3, '4+1': 4, '4+0': 5, '3+2': 5, '3+1': 6, '2+2': 6, '3+0': 7, '2+1': 7, '1+2': 7, '0+2': 7 },
     // 26014 期（2026-02-02）之前是旧规：9 个奖级，同样 13 个中奖条件
@@ -90,27 +95,25 @@ const GAMES = {
     anchor: { issue: '26138', date: '2026-12-01' },
     theme: { title: '七星彩 · 北斗观星', seal: '观星', accent: '#4338CA', nav: ['#ffffff', '#0B1026'] }, // 7 个号 = 北斗七星
     algo: '随机出码',
-    note: '玄学负责快乐，数学负责概率：随机出码与任何选号方法中奖概率相同；后区单中也有六等奖，同批后区不重复，每期至少中一注的概率更高。理性购彩。',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '3+0': 6, '2+1': 6, '1+1': 6, '0+1': 6 },
     parse: d => ({ red: dig(d.numbers.slice(0, 6)), blue: dig(d.numbers.slice(6)), money: moneys(d, [0, 0, 3000, 500, 30, 5]) }),
     pick(k) {
       const backs = shuffle(range(15, 0))
       return range(k, 0).map(i => ({ red: digits(6), blue: [String(backs[i % 15])] }))
     },
-    multi: { labels: ['前区每位', '后区'], front: [1, 3], back: [1, 15], init: [1, 3] },
-    pickMulti: (k, B) => ({ red: digitSets(6, k), blue: shuffle(range(15, 0)).slice(0, B).sort((a, b) => a - b).map(String) }),
+    multi: { labels: ['每位几个', '后区'], positions: [0, 6], front: [2, 10], back: [1, 15], init: [2, 1, 1] },
+    pickMulti: (k, B, latest, p) => ({ red: digitTicket(6, k, p || 0), blue: shuffle(range(15, 0)).slice(0, B).sort((a, b) => a - b).map(String) }),
   },
   plw: {
     name: '排列5', kind: 'digits', front: 5, back: 0, pool: [10, 0], issueLen: 5, days: [0, 1, 2, 3, 4, 5, 6], at: [21, 25],
     anchor: { issue: '26323', date: '2026-12-03' },
     theme: { title: '排列5 · 五行排盘', seal: '五行', accent: '#0F766E', nav: ['#000000', '#EEF3EA'] }, // 5 位 = 木火土金水
     algo: '随机出码',
-    note: '排列5 是固定奖金、不分奖，选什么号中奖概率和奖金都一样，随机即可；同批不重复。理性购彩。',
     levels: { '5+0': 1 },
     parse: d => ({ red: dig(d.numbers), blue: [], money: [100000] }), // 只有一个固定奖
     pick: k => batch(k, () => ({ red: digits(5), blue: [] }), t => t.red.join(''), 1e5),
-    multi: { labels: ['每位', ''], front: [1, 4], back: [0, 0], init: [2, 0] },
-    pickMulti: k => ({ red: digitSets(5, k), blue: [] }),
+    multi: { labels: ['每位几个', ''], positions: [1, 5], front: [2, 10], back: [0, 0], init: [2, 0, 2] },
+    pickMulti: (k, B, latest, p) => ({ red: digitTicket(5, k, p || 0), blue: [] }),
   },
 }
 const IDS = ['ssq', 'dlt', 'qxc', 'plw']
@@ -137,26 +140,36 @@ function bets(id, t) {
 const isMulti = (id, t) => bets(id, t) > 1
 
 // 只知道选几个号时（复式选号器）：注数、标签、注数怎么来的
-function sizeInfo(id, f, b) {
+function sizeInfo(id, f, b, p) {
   const g = GAMES[id]
-  const n = g.kind === 'balls' ? C(f, g.front) * C(b, g.back) : Math.pow(f, g.front) * (g.back ? b : 1)
   const [lf, lb] = g.multi.labels
-  const label = g.kind === 'balls' ? `${f}+${b} 复式` : g.back ? `每位${f}个 + 后区${b}个` : `每位${f}个`
-  const how = g.kind === 'balls'
-    ? `${lf}${f}选${g.front}有 ${C(f, g.front)} 组 × ${lb}${b}选${g.back}有 ${C(b, g.back)} 组`
-    : `${g.front} 位各${f}个 = ${Math.pow(f, g.front)} 组` + (g.back ? ` × ${lb} ${b} 个` : '')
-  return { bets: n, cost: n * 2, label, how }
+  if (g.kind === 'balls') {
+    const n = C(f, g.front) * C(b, g.back)
+    return { bets: n, cost: n * 2, label: `${f}+${b} 复式`, how: `${lf}${f}选${g.front}有 ${C(f, g.front)} 组 × ${lb}${b}选${g.back}有 ${C(b, g.back)} 组` }
+  }
+  const n = Math.pow(f, p) * (g.back ? b : 1) // 多选的 p 位各 f 种，其余位 1 种，再乘后区
+  const parts = (p ? [`${p}位×${f}`] : []).concat(g.back && b > 1 ? [`后区${b}个`] : [])
+  const how = (p ? `${p} 位各选 ${f} 个 = ${f}${p > 1 ? '^' + p : ''} = ${Math.pow(f, p)} 组，其余位各 1 个` : `前 ${g.front} 位各 1 个`) + (g.back ? ` × 后区 ${b} 个` : '')
+  return { bets: n, cost: n * 2, label: parts.length ? parts.join(' + ') : '单式', how }
 }
 
 // 常用复式（选号器上的快捷按钮）
 const PRESETS = {
   ssq: [[7, 1], [8, 1], [9, 1], [6, 2], [7, 2], [10, 1]],
   dlt: [[6, 2], [5, 3], [7, 2], [6, 3], [5, 4], [8, 2]],
-  qxc: [[1, 3], [1, 5], [2, 1], [2, 2]],
-  plw: [[2, 0], [3, 0]],
+  qxc: [[2, 3, 0], [2, 1, 1], [3, 1, 1], [2, 2, 2], [2, 1, 3]], // [每位几个, 后区, 位数]
+  plw: [[2, 0, 1], [2, 0, 2], [3, 0, 1], [2, 0, 3], [3, 0, 2], [2, 0, 5]],
 }
 // 复式标签：球类「8+2 复式」，数字类「复式」
-const label = (id, t) => (!isMulti(id, t) ? '' : GAMES[id].kind === 'balls' ? `${t.red.length}+${back(t).length} 复式` : '复式')
+// 复式标签：球类「8+2 复式」；数字类按实际选法「2位×2 + 后区3个」，各位个数不一样时写「复式」
+function label(id, t) {
+  if (!isMulti(id, t)) return ''
+  if (GAMES[id].kind === 'balls') return `${t.red.length}+${back(t).length} 复式`
+  const multi = t.red.filter(s => s.length > 1)
+  const same = multi.every(s => s.length === multi[0].length)
+  const parts = (!multi.length ? [] : same ? [`${multi.length}位×${multi[0].length}`] : ['复式']).concat(back(t).length > 1 ? [`后区${back(t).length}个`] : [])
+  return parts.join(' + ')
+}
 
 // 兑奖：一注复式里各奖级中了几注 { 奖级: 注数 }。不展开成单式，直接按组合数算：
 //   球类：前区选 F 个、其中 hf 个开出，恰好中 i 个的子组合数 = C(hf, i)·C(F−hf, 前区个数−i)，后区同理再相乘
@@ -218,4 +231,4 @@ function text(id, t) {
   return front + (b.length ? ' + ' + (GAMES[id].kind === 'balls' ? b.join(' ') : many(b)) : '')
 }
 
-module.exports = { GAMES, IDS, NAMES, levelName, PRESETS, mark, bets, isMulti, label, sizeInfo, breakdown, prize, level, selection, text, pad, range }
+module.exports = { GAMES, IDS, NAMES, levelName, yuan, PRESETS, mark, bets, isMulti, label, sizeInfo, breakdown, prize, level, selection, text, pad, range }

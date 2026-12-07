@@ -1,5 +1,5 @@
 // 四个彩种 tab 共用的页面：pages/<彩种>/<彩种>.js 里 Page(require('../game/game.js')('dlt'))
-const { GAMES, IDS, PRESETS, mark, bets, sizeInfo, text, pad, range } = require('../../games.js')
+const { GAMES, IDS, PRESETS, mark, bets, sizeInfo, text, pad, range, yuan } = require('../../games.js')
 const draws = require('../../draws.js')
 const STATS = require('../../stats.js') // tools/backtest.js 生成的回测数据
 const records = require('../../records.js')
@@ -32,18 +32,18 @@ const EXTRA = { // 各彩种主题签
 const ALGO = {
   ssq: {
     how: ['用历史每期四等奖、六等奖的中奖注数，估计每个号码有多少人买', '随机抽红球组合，只留人气最低的 5%（最冷门）', '同一批蓝球互不重复，从最冷门的取起', '复式：全部子组合平均也落在最冷 5%'],
-    effect: '单注中奖概率和机选完全一样。好处有两个：中一二等奖时同奖的人少、分得多；同批蓝球不重复，每期至少中一注的概率更高。',
+    effect: '单注中奖概率和机选完全一样。好处有两个：中一二等奖时同奖的人少、分得多；同批蓝球不重复，每期至少中一注的概率更高。复式买得越多中奖概率越高，但每注的期望不变。',
   },
   dlt: {
-    how: ['前区 35 选 5、后区 12 选 2，均匀随机', '同一批后区组合不重复'],
+    how: ['前区 35 选 5、后区 12 选 2，均匀随机', '同一批后区组合不重复', '复式：选中号码的所有组合都买下'],
     effect: '和机选一样随机。后区不重复对「每期至少中一注」帮助很小，实测几乎没差别。',
   },
   qxc: {
-    how: ['前 6 位每位 0–9、后区 0–14，均匀随机', '同一批后区号码不重复（后区单中就有六等奖）'],
+    how: ['前 6 位每位 0–9、后区 0–14，均匀随机', '同一批后区号码不重复（后区单中就有六等奖）', '复式：随机挑几位多选、后区多选，所有组合都买下'],
     effect: '和机选一样随机。同批后区不重复，让每期至少中一注的概率明显提高。',
   },
   plw: {
-    how: ['5 位每位 0–9，均匀随机', '同一批不重复'],
+    how: ['5 位每位 0–9，均匀随机', '同一批不重复', '复式：随机挑几位多选，所有排列都买下'],
     effect: '固定奖金、不分奖，选什么号中奖概率和奖金都一样，随机即可。',
   },
 }
@@ -79,23 +79,17 @@ module.exports = id => {
   const show = t => mark(id, t, null) // 还没开奖的号：全部正常显示
   const KEY = 'tickets.' + id
   const M = g.multi
-  const presets = PRESETS[id].map(([f, b]) => Object.assign({ f, b }, sizeInfo(id, f, b)))
-  const MULTI_NOTE = { // 复式选号器下方的一句说明
-    ssq: '冷门复式：所有子组合平均也落在最冷的 5%，蓝球取最冷的几个。',
-    dlt: '随机复式：选中号码的所有组合都买下。',
-    qxc: '随机复式：每位多选几个数，后区多选几个，所有组合都买下。',
-    plw: '随机复式：每位多选几个数，所有排列都买下。',
-  }[id]
+  const presets = PRESETS[id].map(([f, b, p = 0]) => Object.assign({ f, b, p }, sizeInfo(id, f, b, p)))
 
   return {
     data: {
-      g: { id, name: g.name, kind: g.kind, algo: g.algo, note: g.note, seal: g.theme.seal, accent: g.theme.accent },
+      g: { id, name: g.name, kind: g.kind, algo: g.algo, seal: g.theme.seal, accent: g.theme.accent },
       skel: range(g.front + g.back, 0),
-      status: 'loading', latest: null, next: null, count: id === 'plw' ? 5 : 10, saved: null, shown: [], sign: sign(),
+      status: 'loading', latest: null, next: null, pool: null, count: id === 'plw' ? 5 : 10, saved: null, shown: [], sign: sign(),
       // 复式选号器
       sheet: false, info: algoInfo(id),
-      mode: 'single', mf: M.init[0], mb: M.init[1], mi: sizeInfo(id, M.init[0], M.init[1]), presets,
-      m: { labels: M.labels, front: M.front, back: M.back, note: MULTI_NOTE, hasBack: M.back[1] > 0 },
+      mode: 'single', mf: M.init[0], mb: M.init[1], mp: M.init[2] || 0, mi: sizeInfo(id, ...M.init), presets,
+      m: { labels: M.labels, front: M.front, back: M.back, positions: M.positions || null, hasBack: M.back[1] > 0 },
     },
 
     onLoad() {
@@ -164,7 +158,9 @@ module.exports = id => {
       const d = this.draw
       const next = draws.nextInfo(id, d, draws.cachedNext(id)) // 后端 /next 优先；拿不到用本地推算（从没联网时用内置的一期）
       next.left = draws.left(next.at)
-      this.setData({ latest: d ? Object.assign({ issue: d.issue, day: d.day }, show(d)) : null, next })
+      // 奖池 = 上期开奖后滚入下期的余额；大乐透新规下奖池 ≥ 8 亿那期三至七等奖上调
+      const pool = d && d.pool ? { text: yuan(d.pool), tag: id === 'dlt' && d.pool >= 8e8 ? '超 8 亿 · 小奖上调' : '' } : null
+      this.setData({ latest: d ? Object.assign({ issue: d.issue, day: d.day }, show(d)) : null, next, pool })
     },
 
     onRetry() {
@@ -176,20 +172,20 @@ module.exports = id => {
 
     onMode(e) { this.setData({ mode: e.currentTarget.dataset.mode }) },
 
-    sizes(f, b) { this.setData({ mf: f, mb: b, mi: sizeInfo(id, f, b) }) },
-    onStep(e) { // 复式 −/+：前区或后区个数，夹在规则范围里
+    sizes(f, b, p) { this.setData({ mf: f, mb: b, mp: p, mi: sizeInfo(id, f, b, p) }) },
+    onStep(e) { // 复式 −/+：前区 / 后区个数、数字类的复式位数，夹在规则范围里
       const { k, d } = e.currentTarget.dataset
-      const [lo, hi] = k === 'mf' ? M.front : M.back
-      const v = Math.min(hi, Math.max(lo, this.data[k] + d))
-      if (k === 'mf') this.sizes(v, this.data.mb)
-      else this.sizes(this.data.mf, v)
+      const [lo, hi] = { mf: M.front, mb: M.back, mp: M.positions || [0, 0] }[k]
+      const v = { mf: this.data.mf, mb: this.data.mb, mp: this.data.mp }
+      v[k] = Math.min(hi, Math.max(lo, v[k] + d))
+      this.sizes(v.mf, v.mb, v.mp)
     },
-    onPreset(e) { this.sizes(e.currentTarget.dataset.f, e.currentTarget.dataset.b) },
+    onPreset(e) { const { f, b, p } = e.currentTarget.dataset; this.sizes(f, b, p || 0) },
 
     onPick() {
       const latest = this.draw
       const multi = this.data.mode === 'multi'
-      const tickets = multi ? [g.pickMulti(this.data.mf, this.data.mb, latest)] : g.pick(this.data.count, latest)
+      const tickets = multi ? [g.pickMulti(this.data.mf, this.data.mb, latest, this.data.mp)] : g.pick(this.data.count, latest)
       const d = new Date()
       const saved = {
         tickets, sign: sign(), issue: this.data.next.issue, at: `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`,

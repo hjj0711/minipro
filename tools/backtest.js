@@ -82,7 +82,7 @@ function verifyMulti(id) { // 复式兑奖公式 vs 展开成单式逐注兑奖
   const g = G.GAMES[id]
   let tickets = 0; let bets = 0
   for (let n = 0; n < 300; n++) {
-    const t = g.pickMulti(g.kind === 'balls' ? g.front + 1 + (n % 4) : 1 + (n % 3), g.back ? g.back + (n % 3) : 0, null)
+    const t = g.kind === 'balls' ? g.pickMulti(g.front + 1 + (n % 4), g.back + (n % 3), null) : g.pickMulti(2 + (n % 2), g.back ? 1 + (n % 3) : 0, null, 1 + (n % g.front))
     const d = Object.assign(randomTicket(id), { money: [1, 1, 1, 1, 1, 1, 1] })
     if (n % 2) t.red = g.kind === 'balls' ? Array.from(new Set(t.red.concat(d.red.slice(0, 3)))).sort() : t.red.map((x, i) => (x.indexOf(d.red[i]) >= 0 ? x : d.red[i] + x.slice(1)).split('').sort().join(''))
     let singles

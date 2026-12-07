@@ -96,7 +96,7 @@ def icons():
     }
     os.makedirs(os.path.join(OUT, 'icons'), exist_ok=True)
     for name, shape in shapes.items():
-        for suffix, color in (('', '#9A8C76'), ('-on', '#1F1B16')):
+        for suffix, color in (('', '#A39885'), ('-on', '#FFFFFF')):  # 选中的是白色图标，放在彩色胶囊上
             c = np.zeros(shape.shape + (4,))
             paint(c, shape, color)
             png(os.path.join(OUT, 'icons', f'{name}{suffix}.png'), c, S, K)

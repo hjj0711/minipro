@@ -27,6 +27,9 @@ for (const id of G.IDS) {
   if (g.back) assert.strictEqual(new Set(ts.map(t => t.blue.join())).size, Math.min(16, id === 'qxc' ? 15 : 16), id + ' 同批后区不重复')
 }
 
+// 奖池金额格式
+assert.deepStrictEqual([1174551972, 720239183.45, 34600000, 5000].map(G.yuan), ['11.75 亿', '7.20 亿', '3460 万', '5000 元'])
+
 // 回测数据（tools/backtest.js 生成，算法弹窗用）：结构齐全
 const ST = require('../miniprogram/stats.js')
 for (const id of G.IDS) {
@@ -106,7 +109,7 @@ let pairs = 0
 for (const id of G.IDS) {
   const g = G.GAMES[id]
   for (let n = 0; n < 60; n++) {
-    const t = g.pickMulti(g.kind === 'balls' ? g.front + 1 + (n % 4) : 1 + (n % 3), g.back ? g.back + (n % 3) : 0, null)
+    const t = g.kind === 'balls' ? g.pickMulti(g.front + 1 + (n % 4), g.back + (n % 3), null) : g.pickMulti(2 + (n % 2), g.back ? 1 + (n % 3) : 0, null, 1 + (n % g.front))
     const d = Object.assign(g.pick(1)[0], { money: [0, 0, 1, 1, 1, 1, 1, 1, 1] })
     if (n % 2) t.red = g.kind === 'balls' ? Array.from(new Set(t.red.concat(d.red.slice(0, 3)))).sort() : t.red.map((x, i) => (x.indexOf(d.red[i]) >= 0 ? x : d.red[i] + x.slice(1)).split('').sort().join(''))
     const singles = expand(id, t)
@@ -116,11 +119,26 @@ for (const id of G.IDS) {
     assert.deepStrictEqual(G.breakdown(id, t, d), brute, id + ' 复式兑奖 ' + JSON.stringify(t))
     pairs++
   }
-  const t = g.pickMulti(...g.multi.init, null)
-  const info = G.sizeInfo(id, ...g.multi.init)
+  const [f0, b0, p0] = g.multi.init
+  const t = g.pickMulti(f0, b0, null, p0)
+  const info = G.sizeInfo(id, f0, b0, p0)
   assert.strictEqual(G.bets(id, t), info.bets, id + ' 选号器注数 = 实际注数')
   if (g.kind === 'digits') assert(t.red.every(x => /^\d+$/.test(x) && new Set(x).size === x.length && x === x.split('').sort().join('')), id + ' 每位不重复、排好序')
 }
+// 数字类复式：只在几位上多选（不是每位都多选），注数 = 每位个数^位数 × 后区
+assert.deepStrictEqual([[2, 0, 1], [2, 0, 2], [3, 0, 1], [2, 0, 5], [3, 0, 5]].map(([f, b, p]) => G.sizeInfo('plw', f, b, p).bets), [2, 4, 3, 32, 243])
+assert.deepStrictEqual([G.sizeInfo('qxc', 2, 3, 0).bets, G.sizeInfo('qxc', 2, 2, 2).bets, G.sizeInfo('qxc', 2, 1, 6).bets], [3, 8, 64])
+assert.deepStrictEqual([G.sizeInfo('plw', 2, 0, 2).label, G.sizeInfo('qxc', 2, 3, 0).label, G.sizeInfo('qxc', 2, 2, 2).label, G.sizeInfo('qxc', 3, 1, 0).label], ['2位×2', '后区3个', '2位×2 + 后区2个', '单式'])
+for (const id of ['plw', 'qxc']) {
+  const g = G.GAMES[id]
+  for (let p = g.multi.positions[0]; p <= g.multi.positions[1]; p++) for (const f of [2, 3]) for (const b of g.back ? [1, 3] : [0]) {
+    const t = g.pickMulti(f, b, null, p)
+    assert.strictEqual(t.red.filter(s => s.length === f).length, p, id + ' 多选位数')
+    assert.strictEqual(G.bets(id, t), G.sizeInfo(id, f, b, p).bets, id + ' 选号器注数 = 实际注数')
+    assert.strictEqual(G.label(id, t), G.sizeInfo(id, f, b, p).label === '单式' ? '' : G.sizeInfo(id, f, b, p).label, id + ' 标签')
+  }
+}
+assert.strictEqual(G.label('plw', { red: ['13', '5', '789', '2', '4'], blue: [] }), '复式', '各位个数不同')
 const big = G.GAMES.ssq.pickMulti(10, 2, null)
 assert(big.red.length === 10 && new Set(big.red).size === 10 && big.blue.join() === model.blues.slice(0, 2).map(G.pad).join(), '双色球冷门复式：10 红、最冷 2 蓝')
 assert(big.red.reduce((a, n) => a + model.weights[+n - 1] + (model.prevRed.indexOf(+n) >= 0 ? model.repeat : 0), 0) * 6 / 10 <= model.cut, '复式子组合平均分在冷门线下')
@@ -160,7 +178,7 @@ const API_SHAPE = {
   plw: d => ({ issue: d.issue, drawDate: d.date, numbers: d.numbers }),
 }
 const ROWS = {} // id → 新到旧
-const withPrizes = (id, d) => Object.assign(API_SHAPE[id](d), { prizes: d.prizes, sales: d.sales }) // /latest、?issues= 带奖金
+const withPrizes = (id, d) => Object.assign(API_SHAPE[id](d), { prizes: d.prizes, sales: d.sales }, typeof d.pool === 'number' ? { poolBalanceAfter: d.pool } : {}) // /latest、?issues= 带奖金和奖池
 const toTicket = (id, sel) => (id === 'ssq' ? { red: sel.redBalls, blue: sel.blueBalls } : id === 'dlt' ? { red: sel.frontBalls, blue: sel.backBalls }
   : { red: sel.positions.slice(0, G.GAMES[id].front).map(a => a.join('')), blue: sel.positions.slice(G.GAMES[id].front).flat() })
 const iso = at => new Date(at + 8 * 3600e3).toISOString().slice(0, 19) + '+08:00'
@@ -219,6 +237,7 @@ Promise.all(G.IDS.map(id => fetch(RAW + id + '.json').then(r => r.json()).then(j
       assert.deepStrictEqual([d.red.length, d.blue.length, d.money.length], SHAPE[id], id + ' ' + JSON.stringify(d))
       const real = ROWS[id][0].prizes.filter(z => z.level >= 3 || id === 'plw')[0]
       assert.strictEqual(d.money[real.level - 1], real.money, id + ' 奖金用数据里的真实金额')
+      assert.strictEqual(d.pool, typeof ROWS[id][0].pool === 'number' ? ROWS[id][0].pool : null, id + ' 奖池 = poolBalanceAfter')
     }
     return D.latest().then(() => assert.strictEqual(calls.length, 1, '/latest 缓存命中不该再联网'))
   })
@@ -298,7 +317,7 @@ function ledger(res) {
   assert.deepStrictEqual(rows.map(r => r.game), ['dlt', 'dlt', 'plw', 'plw', 'ssq', 'ssq'])
   rows.shift()
   const fu = rows.splice(1, 1)[0]
-  assert(fu.multi && fu.n === 2 && fu.cost === 4 && fu.tickets[0].label === '复式' && fu.tickets[0].prize === '一等奖 ¥100000', '排列5 复式记录 ' + JSON.stringify(fu.tickets[0]))
+  assert(fu.multi && fu.n === 2 && fu.cost === 4 && fu.tickets[0].label === '1位×2' && fu.tickets[0].prize === '一等奖 ¥100000', '排列5 复式记录 ' + JSON.stringify(fu.tickets[0]))
   assert.deepStrictEqual(rows[2].tickets.map(t => t.prize), ['一等奖 浮动奖', '', '六等奖 ¥5'])
   assert.strictEqual(rows[2].wonText, '中奖 ¥5 + 待确认')
   assert.strictEqual(rows[3].tickets[0].prize, '一等奖 浮动奖', 'v1 旧记录也能兑')

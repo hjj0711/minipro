@@ -1,9 +1,15 @@
-/* 高度和原生 tabBar 接近（约 50px），只把字从 20rpx 放大到 26rpx；底部让出 iPhone 横条 */
+/* 高度约 56px，底部让出 iPhone 横条。选中：主题色胶囊 + 白色图标 + 主题色粗字；没选中：浅灰 */
 .bar {
-  position: fixed; left: 0; right: 0; bottom: 0; display: flex; height: 100rpx;
-  padding-bottom: env(safe-area-inset-bottom); background: #FFFDF7; border-top: 1rpx solid #E7DCC3;
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; height: 112rpx;
+  padding-bottom: env(safe-area-inset-bottom); background: #FFFDF7; box-shadow: 0 -2rpx 16rpx rgba(31, 27, 22, .06);
 }
 .item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.icon { width: 44rpx; height: 44rpx; }
-.label { margin-top: 4rpx; font-size: 26rpx; line-height: 1.2; color: #6B5E4B; }
-.label.on { color: #1F1B16; font-weight: 700; }
+.pill {
+  display: flex; align-items: center; justify-content: center; width: 88rpx; height: 52rpx; border-radius: 999rpx;
+  transition: background .25s ease, transform .25s cubic-bezier(.34, 1.56, .64, 1);
+}
+.pill.on { transform: scale(1.06); box-shadow: 0 4rpx 12rpx rgba(31, 27, 22, .18); }
+.icon { width: 40rpx; height: 40rpx; }
+.label { margin-top: 4rpx; font-size: 24rpx; line-height: 1.2; color: #7D7261; } /* 未选中：浅但看得清（4.6:1） */
+.label.on { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .pill { transition: none; } }
