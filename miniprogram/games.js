@@ -27,6 +27,39 @@ const moneys = (d, fixed) => fixed.map((m, i) => +((d.prizes || []).filter(p => 
 const ball = a => a.map(n => pad(+n))
 const dig = a => a.map(n => String(+n))
 
+// 「发牌」：号码像一副牌，洗好后每注依次发 size 张，发完一轮再洗。
+// 每注单看仍是均匀随机；同一批里号码尽量不重复（大乐透前 7 注前区 35 个号各用一次）
+function deck(nums, size, k) {
+  const out = []
+  let d = []
+  for (let i = 0; i < k; i++) {
+    if (d.length < size) d = d.concat(shuffle(nums.filter(x => d.indexOf(x) < 0))) // 补牌：不和手上剩的重复，同注不会重号
+    out.push(d.splice(0, size).sort((a, b) => a - b))
+  }
+  return out
+}
+
+// 后区两两组合的出码顺序：每轮把号码洗好两两配对（同一轮不共用号码），轮完再来；组合不重复，最多给 need 个
+function spreadPairs(pool, need) {
+  const total = pool.length * (pool.length - 1) / 2
+  const seen = {}
+  const out = []
+  for (let round = 0; out.length < Math.min(need, total) && round < 200; round++) {
+    const s = shuffle(pool.slice())
+    for (let i = 0; i + 1 < s.length; i += 2) {
+      const pr = [Math.min(s[i], s[i + 1]), Math.max(s[i], s[i + 1])]
+      if (!seen[pr]) { seen[pr] = 1; out.push(pr) }
+    }
+  }
+  for (let i = 0; i < pool.length && out.length < Math.min(need, total); i++) { // 后面几轮多半撞上用过的，剩下的直接补齐
+    for (let j = i + 1; j < pool.length; j++) {
+      const pr = [Math.min(pool[i], pool[j]), Math.max(pool[i], pool[j])]
+      if (!seen[pr]) { seen[pr] = 1; out.push(pr) }
+    }
+  }
+  return out.slice(0, need)
+}
+
 // 一批出 k 注，make(i) 出第 i 注；key 相同的注不重复，直到组合用完
 function batch(k, make, key, total) {
   const seen = {}
@@ -86,7 +119,10 @@ const GAMES = {
       if (!(d.prizes || []).some(p => +p.level === 7)) m[6] = m[2] > 5000 ? 7 : 5 // 数据没给七等：按三等是否上调推断
       return Object.assign(nums, { money: m })
     },
-    pick: k => batch(k, () => ({ red: balls(35, 5), blue: balls(12, 2) }), t => t.blue.join(), 66),
+    pick(k) { // 前区发牌、后区错开配对：同一批号码分散，每注单看仍是均匀随机
+      const backs = spreadPairs(range(12, 1), k)
+      return deck(range(35, 1), 5, k).map((red, i) => ({ red: red.map(pad), blue: backs[i % backs.length].map(pad) }))
+    },
     // ponytail: 没查到体彩公布的复式上限，先按前区 20、后区 12；页面会显示注数和金额
     multi: { labels: ['前区', '后区'], front: [5, 20], back: [2, 12], init: [6, 3] },
     pickMulti: (F, B) => ({ red: balls(35, F), blue: balls(12, B) }),
@@ -161,7 +197,7 @@ function backOptions(id, c, latest) {
   const g = GAMES[id]
   const pool = F.backValues(g).filter(x => c.killB.indexOf(x) < 0)
   if (id === 'ssq') return ssqModel(latest).blues.filter(b => pool.indexOf(b) >= 0).map(b => [pad(b)])
-  if (id === 'dlt') { const out = []; for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) out.push([pad(pool[i]), pad(pool[j])]); return shuffle(out) }
+  if (id === 'dlt') return spreadPairs(pool, Infinity).map(p => p.map(pad)) // 错开配对：前几注不共用后区号
   if (id === 'qxc') return shuffle(pool.map(x => [String(x)]))
   return [[]]
 }

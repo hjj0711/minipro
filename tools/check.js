@@ -48,6 +48,21 @@ for (const id of G.IDS) {
   assert.strictEqual(G.prizeTable('dlt', { old: true, prizes: [] }).rows.length, 9, '旧规 9 级')
 }
 
+// 大乐透发牌式出码：同批不重号；单看任何一注仍均匀（第 3 注里每个号出现的频率都约 5/35）
+{
+  for (let r = 0; r < 300; r++) {
+    const ts = G.GAMES.dlt.pick(7)
+    assert.strictEqual(new Set(ts.flatMap(t => t.red)).size, 35, '7 注前区 35 个号各一次')
+    assert.strictEqual(new Set(ts.slice(0, 6).flatMap(t => t.blue)).size, 12, '6 注后区 12 个号各一次')
+    assert.strictEqual(new Set(ts.map(t => t.blue.join())).size, 7, '后区组合不重复')
+  }
+  assert.strictEqual(new Set(G.GAMES.dlt.pick(16).map(t => t.blue.join())).size, 16)
+  const f = {}, b = {}, N = 35000
+  for (let r = 0; r < N; r++) { const t = G.GAMES.dlt.pick(3)[2]; t.red.forEach(x => { f[x] = (f[x] || 0) + 1 }); t.blue.forEach(x => { b[x] = (b[x] || 0) + 1 }) }
+  assert(Object.keys(f).length === 35 && Object.values(f).every(n => Math.abs(n / N - 5 / 35) < 0.012), '第 3 注前区均匀 ' + JSON.stringify(f))
+  assert(Object.keys(b).length === 12 && Object.values(b).every(n => Math.abs(n / N - 2 / 12) < 0.012), '第 3 注后区均匀 ' + JSON.stringify(b))
+}
+
 // 奖池金额格式
 assert.deepStrictEqual([1174551972, 720239183.45, 34600000, 5000].map(G.yuan), ['11.75 亿', '7.20 亿', '3460 万', '5000 元'])
 
