@@ -48,19 +48,27 @@ for (const id of G.IDS) {
   assert.strictEqual(G.prizeTable('dlt', { old: true, prizes: [] }).rows.length, 9, '旧规 9 级')
 }
 
-// 大乐透发牌式出码：同批不重号；单看任何一注仍均匀（第 3 注里每个号出现的频率都约 5/35）
+// 大乐透冷门 + 错开：每注都在人气最低 20% 里；同批后区组合不重复、号码尽量不扎堆
 {
+  const DLT = require('../miniprogram/dlt_model.js')
+  const sc = t => t.red.reduce((a, n) => a + DLT.front[+n - 1], 0)
+  let cold = 0, n = 0, worstF = 0, distinct = 0
   for (let r = 0; r < 300; r++) {
-    const ts = G.GAMES.dlt.pick(7)
-    assert.strictEqual(new Set(ts.flatMap(t => t.red)).size, 35, '7 注前区 35 个号各一次')
-    assert.strictEqual(new Set(ts.slice(0, 6).flatMap(t => t.blue)).size, 12, '6 注后区 12 个号各一次')
-    assert.strictEqual(new Set(ts.map(t => t.blue.join())).size, 7, '后区组合不重复')
+    const ts = G.GAMES.dlt.pick(5)
+    ts.forEach(t => { n++; cold += sc(t) <= DLT.cut })
+    const c = {}
+    ts.flatMap(t => t.red).forEach(x => { c[x] = (c[x] || 0) + 1 })
+    worstF = Math.max(worstF, ...Object.values(c)); distinct += Object.keys(c).length
+    assert.strictEqual(new Set(ts.flatMap(t => t.blue)).size, 10, '5 注后区 10 个号不重复')
+    assert(ts.every(t => t.red.length === 5 && new Set(t.red).size === 5 && t.red.every((x, i) => !i || +x > +t.red[i - 1])))
   }
-  assert.strictEqual(new Set(G.GAMES.dlt.pick(16).map(t => t.blue.join())).size, 16)
-  const f = {}, b = {}, N = 35000
-  for (let r = 0; r < N; r++) { const t = G.GAMES.dlt.pick(3)[2]; t.red.forEach(x => { f[x] = (f[x] || 0) + 1 }); t.blue.forEach(x => { b[x] = (b[x] || 0) + 1 }) }
-  assert(Object.keys(f).length === 35 && Object.values(f).every(n => Math.abs(n / N - 5 / 35) < 0.012), '第 3 注前区均匀 ' + JSON.stringify(f))
-  assert(Object.keys(b).length === 12 && Object.values(b).every(n => Math.abs(n / N - 2 / 12) < 0.012), '第 3 注后区均匀 ' + JSON.stringify(b))
+  assert.strictEqual(cold, n, '每注都是冷门')
+  assert(worstF <= 3 && distinct / 300 > 21, `同批号码要错开：同号最多 ${worstF} 次，5 注平均 ${(distinct / 300).toFixed(1)} 个不同前区号`)
+  assert.strictEqual(new Set(G.GAMES.dlt.pick(16).map(t => t.blue.join())).size, 16, '16 注后区组合不重复')
+  // 冷门线确实是随机前区组合里最低的约 20%
+  let below = 0
+  for (let i = 0; i < 50000; i++) { const f = G.range(35, 1).sort(() => Math.random() - 0.5).slice(0, 5); below += f.reduce((a, x) => a + DLT.front[x - 1], 0) <= DLT.cut }
+  assert(Math.abs(below / 50000 - DLT.share) < 0.01, '冷门线占比 ' + below / 50000)
 }
 
 // 奖池金额格式

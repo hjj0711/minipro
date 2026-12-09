@@ -4,6 +4,9 @@
 //   数字类：red 每位一个字符串，多个字就是该位复式（'137' = 这一位选 1、3、7）；blue 是后区号码数组
 const ssq = require('./ssq.js')
 const F = require('./filters.js')
+const DLT = require('./dlt_model.js') // 大乐透人气模型（tools/dlt.py 训练）
+const dltScore = v => v.reduce((s, n) => s + DLT.front[n - 1], 0) // 前区人气分，越低买的人越少
+const dltBackScore = p => DLT.back[p[0] - 1] + DLT.back[p[1] - 1]
 
 const pad = n => (n < 10 ? '0' : '') + n
 // 金额：11.75 亿 / 3460 万 / 5000 元
@@ -60,6 +63,46 @@ function spreadPairs(pool, need) {
   return out.slice(0, need)
 }
 
+// 大乐透冷门 + 错开：每注都在「人气最低 20%」的前区组合里，再从中挑和本批已出号码重叠最少的
+function dltFronts(k) {
+  const used = {}
+  const out = []
+  for (let i = 0; i < k; i++) {
+    let best = null
+    let bestKey = Infinity
+    for (let t = 0; t < 400; t++) { // 冷门约占 1/5，400 次里抽不到冷门的概率可以忽略；真抽不到就用最冷的那个
+      const f = shuffle(range(35, 1)).slice(0, 5)
+      const cold = dltScore(f) <= DLT.cut
+      const key = (cold ? 0 : 1000) + f.reduce((a, n) => a + (used[n] || 0), 0) // 先要冷门，再要重叠少
+      if (key < bestKey) { best = f; bestKey = key; if (key === 0) break }
+    }
+    best.forEach(n => { used[n] = (used[n] || 0) + 1 })
+    out.push(best.sort((a, b) => a - b))
+  }
+  return out
+}
+
+// 大乐透后区：先在人气最低的 30% 组合里随机，再按冷→热；同批组合不重复、号码尽量错开
+function dltBacks(pool, k) {
+  const all = []
+  for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) all.push([pool[i], pool[j]])
+  all.sort((p, q) => dltBackScore(p) - dltBackScore(q))
+  const n30 = Math.ceil(all.length * 0.3)
+  const order = shuffle(all.slice(0, n30)).concat(all.slice(n30))
+  const used = {}
+  const out = []
+  const want = Math.min(k, all.length)
+  while (out.length < want) {
+    let bi = -1
+    let bk = Infinity
+    for (let i = 0; i < order.length; i++) { const r = (used[order[i][0]] || 0) + (used[order[i][1]] || 0); if (r < bk) { bk = r; bi = i; if (!r) break } }
+    const p = order.splice(bi, 1)[0]
+    p.forEach(n => { used[n] = (used[n] || 0) + 1 })
+    out.push(p)
+  }
+  return out
+}
+
 // 一批出 k 注，make(i) 出第 i 注；key 相同的注不重复，直到组合用完
 function batch(k, make, key, total) {
   const seen = {}
@@ -106,7 +149,7 @@ const GAMES = {
     name: '大乐透', kind: 'balls', front: 5, back: 2, pool: [35, 12], issueLen: 5, days: [1, 3, 6], at: [21, 25],
     anchor: { issue: '26138', date: '2026-12-02' },
     theme: { title: '大乐透 · 招财进宝', seal: '招财', accent: '#9A5B06', paper: '#F8EFDD', nav: ['#000000', '#F8EFDD'] }, // 乐透 = 好彩头
-    algo: '随机出码',
+    algo: '冷门出码',
     // 2026 年 2 月新规：7 个奖级、13 个中奖条件（据媒体报道整理，以官方公告为准）
     levels: { '5+2': 1, '5+1': 2, '5+0': 3, '4+2': 3, '4+1': 4, '4+0': 5, '3+2': 5, '3+1': 6, '2+2': 6, '3+0': 7, '2+1': 7, '1+2': 7, '0+2': 7 },
     // 26014 期（2026-02-02）之前是旧规：9 个奖级，同样 13 个中奖条件
@@ -119,9 +162,9 @@ const GAMES = {
       if (!(d.prizes || []).some(p => +p.level === 7)) m[6] = m[2] > 5000 ? 7 : 5 // 数据没给七等：按三等是否上调推断
       return Object.assign(nums, { money: m })
     },
-    pick(k) { // 前区发牌、后区错开配对：同一批号码分散，每注单看仍是均匀随机
-      const backs = spreadPairs(range(12, 1), k)
-      return deck(range(35, 1), 5, k).map((red, i) => ({ red: red.map(pad), blue: backs[i % backs.length].map(pad) }))
+    pick(k) { // 冷门（人气最低 20%）+ 同批号码错开
+      const backs = dltBacks(range(12, 1), k)
+      return dltFronts(k).map((red, i) => ({ red: red.map(pad), blue: backs[i % backs.length].map(pad) }))
     },
     // ponytail: 没查到体彩公布的复式上限，先按前区 20、后区 12；页面会显示注数和金额
     multi: { labels: ['前区', '后区'], front: [5, 20], back: [2, 12], init: [6, 3] },
@@ -197,7 +240,7 @@ function backOptions(id, c, latest) {
   const g = GAMES[id]
   const pool = F.backValues(g).filter(x => c.killB.indexOf(x) < 0)
   if (id === 'ssq') return ssqModel(latest).blues.filter(b => pool.indexOf(b) >= 0).map(b => [pad(b)])
-  if (id === 'dlt') return spreadPairs(pool, Infinity).map(p => p.map(pad)) // 错开配对：前几注不共用后区号
+  if (id === 'dlt') return dltBacks(pool, Infinity).map(p => p.map(pad)) // 冷门在前、错开配对
   if (id === 'qxc') return shuffle(pool.map(x => [String(x)]))
   return [[]]
 }
@@ -213,7 +256,9 @@ function pickWith(id, k, latest, c) {
   if (!n || !backs.length) return []
   k = Math.min(k, n * backs.length)
   let fronts
-  if (id === 'ssq') { const m = ssqModel(latest); fronts = F.sample(g, c, Math.min(k, n), v => ssq.score(v, m), m.cut) } else fronts = F.sample(g, c, Math.min(k, n))
+  if (id === 'ssq') { const m = ssqModel(latest); fronts = F.sample(g, c, Math.min(k, n), v => ssq.score(v, m), m.cut) }
+  else if (id === 'dlt') fronts = F.sample(g, c, Math.min(k, n), dltScore, DLT.cut) // 条件内优先冷门
+  else fronts = F.sample(g, c, Math.min(k, n))
   const N = fronts.length
   // 前区够用：每注不同前区，后区按顺序轮换；前区不够：前区循环，后区每轮换一个 → (前区, 后区) 两两不同
   return range(k, 0).map(i => ({ red: asFront(g, fronts[i % N]), blue: backs[(N >= k ? i : Math.floor(i / N)) % backs.length] }))

@@ -131,7 +131,9 @@ async function main() {
   }
   out.games.ssq.coldMulti = coldMulti()
   // 冷门分奖效果来自更早的研究（tools/ssq.py：2010–2019 选参数，2020–2026 留出验证，逐期滚动训练），这里只引用结论
-  out.games.ssq.study = { returnCold: 0.611, returnRandom: 0.528, secondPrizeRatio: 1.54, segments: '7/7' }
+  out.games.ssq.study = { returnCold: 0.611, returnRandom: 0.528, secondPrizeRatio: 1.54, basis: '7/7 段验证' }
+  const DLT = require('../miniprogram/dlt_model.js') // tools/dlt.py 的滚动验证：开奖号落在冷门 20% 时二等奖奖金 / 其余
+  out.games.dlt.study = { secondPrizeRatio: DLT.study.secondPrizeRatio, basis: DLT.study.draws + ' 期滚动验证' }
   const file = path.join(__dirname, '..', 'miniprogram', 'stats.js')
   fs.writeFileSync(file, '// 由 tools/backtest.js 生成，勿手改\nmodule.exports = ' + JSON.stringify(out) + '\n')
   console.log('→', path.normalize(file))
