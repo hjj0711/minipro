@@ -131,38 +131,32 @@ function count(g, c) {
 // 前区全部组合数（算占比用）
 const totalFront = g => (g.kind === 'balls' ? C(g.pool[0], g.front) : Math.pow(10, g.front))
 
-// 等概率抽 k 个不同的前区组合（满足条件的不足 k 个就全给）。
-// score + cut（双色球冷门）：优先在「分数 ≤ cut」的里面等概率抽；不够的用分数最低的补齐
+// 等概率抽 k 个不同的前区组合（满足条件的不足 k 个就全给）。只枚举一遍：水塘抽样（Algorithm R），每个满足条件的组合入选概率相同
+// score + cut（双色球 / 大乐透冷门）：优先在「分数 ≤ cut」的里面等概率抽；不够的用分数最低的补齐
 function sample(g, c, k, score, cut) {
-  const pick = (n, m) => { // 从 0..n-1 里不放回抽 m 个，升序
-    const s = new Set()
-    while (s.size < Math.min(m, n)) s.add(Math.floor(Math.random() * n))
-    return Array.from(s).sort((a, b) => a - b)
-  }
-  const take = (filter, idx) => { // 第二遍：按序号取出
-    const out = []
-    let i = 0; let j = 0
-    each(g, c, v => {
-      if (filter && !filter(v)) return
-      if (j < idx.length && i === idx[j]) { out.push(v.slice()); j++ }
-      i++
-    })
-    return out
-  }
-  if (!score) return shuffle(take(null, pick(count(g, c), k)))
-  let cold = 0
-  const low = [] // 分数最低的 k 个非冷门组合（冷门不够时补齐用）
+  if (k <= 0) return []
+  const pool = [] // 水塘：分数 ≤ cut 的（没有 score 时是全部满足条件的）
+  let seen = 0
+  const low = [] // 分数最低的 k 个非冷门组合（冷门不够时补齐用），按分数升序
   each(g, c, v => {
-    const s = score(v)
-    if (s <= cut) { cold++; return }
-    if (low.length < k || s < low[low.length - 1].s) {
-      low.push({ s, v: v.slice() })
-      low.sort((a, b) => a.s - b.s)
-      if (low.length > k) low.pop()
+    if (score) {
+      const s = score(v)
+      if (s > cut) {
+        if (low.length < k || s < low[low.length - 1].s) {
+          let i = low.length
+          while (i > 0 && low[i - 1].s > s) i--
+          low.splice(i, 0, { s, v: v.slice() })
+          if (low.length > k) low.pop()
+        }
+        return
+      }
     }
+    seen++
+    if (pool.length < k) pool.push(v.slice())
+    else { const j = Math.floor(Math.random() * seen); if (j < k) pool[j] = v.slice() }
   })
-  const picked = take(v => score(v) <= cut, pick(cold, k))
-  return shuffle(picked.concat(low.slice(0, k - picked.length).map(x => x.v)))
+  const picked = score ? pool.concat(low.slice(0, k - pool.length).map(x => x.v)) : pool
+  return shuffle(picked)
 }
 
 function shuffle(a) {

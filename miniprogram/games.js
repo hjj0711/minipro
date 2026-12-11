@@ -30,54 +30,39 @@ const moneys = (d, fixed) => fixed.map((m, i) => +((d.prizes || []).filter(p => 
 const ball = a => a.map(n => pad(+n))
 const dig = a => a.map(n => String(+n))
 
-// 「发牌」：号码像一副牌，洗好后每注依次发 size 张，发完一轮再洗。
-// 每注单看仍是均匀随机；同一批里号码尽量不重复（大乐透前 7 注前区 35 个号各用一次）
-function deck(nums, size, k) {
-  const out = []
-  let d = []
-  for (let i = 0; i < k; i++) {
-    if (d.length < size) d = d.concat(shuffle(nums.filter(x => d.indexOf(x) < 0))) // 补牌：不和手上剩的重复，同注不会重号
-    out.push(d.splice(0, size).sort((a, b) => a - b))
-  }
-  return out
-}
-
-// 后区两两组合的出码顺序：每轮把号码洗好两两配对（同一轮不共用号码），轮完再来；组合不重复，最多给 need 个
-function spreadPairs(pool, need) {
-  const total = pool.length * (pool.length - 1) / 2
-  const seen = {}
-  const out = []
-  for (let round = 0; out.length < Math.min(need, total) && round < 200; round++) {
-    const s = shuffle(pool.slice())
-    for (let i = 0; i + 1 < s.length; i += 2) {
-      const pr = [Math.min(s[i], s[i + 1]), Math.max(s[i], s[i + 1])]
-      if (!seen[pr]) { seen[pr] = 1; out.push(pr) }
-    }
-  }
-  for (let i = 0; i < pool.length && out.length < Math.min(need, total); i++) { // 后面几轮多半撞上用过的，剩下的直接补齐
-    for (let j = i + 1; j < pool.length; j++) {
-      const pr = [Math.min(pool[i], pool[j]), Math.max(pool[i], pool[j])]
-      if (!seen[pr]) { seen[pr] = 1; out.push(pr) }
-    }
-  }
-  return out.slice(0, need)
-}
-
-// 大乐透冷门 + 错开：每注都在「人气最低 20%」的前区组合里，再从中挑和本批已出号码重叠最少的
+// 大乐透冷门 + 错开：每注都在「人气最低 20%」的前区组合里，再从中挑和本批已出号码重叠最少的；同批前区组合不重复
+// 抽样用部分洗牌（只换 5 次、不建数组），先攒 DLT_CAND 个冷门候选再挑，比每次洗全部 35 个号快一个数量级
+const DLT_CAND = 60
 function dltFronts(k) {
-  const used = {}
+  const used = new Int16Array(36)
+  const seen = new Set()
+  const box = new Int8Array(35)
   const out = []
+  const draw = () => { // 均匀抽 5 个前区号；是冷门返回升序数组，否则 null
+    for (let i = 0; i < 35; i++) box[i] = i + 1
+    let sc = 0
+    for (let i = 0; i < 5; i++) {
+      const j = i + rand(35 - i)
+      const x = box[j]; box[j] = box[i]; box[i] = x
+      sc += DLT.front[x - 1]
+    }
+    return sc <= DLT.cut ? Array.prototype.slice.call(box, 0, 5).sort((a, b) => a - b) : null
+  }
   for (let i = 0; i < k; i++) {
     let best = null
     let bestKey = Infinity
-    for (let t = 0; t < 400; t++) { // 冷门约占 1/5，400 次里抽不到冷门的概率可以忽略；真抽不到就用最冷的那个
-      const f = shuffle(range(35, 1)).slice(0, 5)
-      const cold = dltScore(f) <= DLT.cut
-      const key = (cold ? 0 : 1000) + f.reduce((a, n) => a + (used[n] || 0), 0) // 先要冷门，再要重叠少
-      if (key < bestKey) { best = f; bestKey = key; if (key === 0) break }
+    for (let tries = 0, n = 0; tries < 100000 && n < DLT_CAND; tries++) { // 冷门约占 1/5，每注攒够候选就停
+      const f = draw()
+      if (!f || seen.has(f.join())) continue
+      n++
+      let key = 0
+      for (let j = 0; j < 5; j++) key += used[f[j]]
+      if (key < bestKey) { best = f; bestKey = key; if (!key) break }
     }
-    best.forEach(n => { used[n] = (used[n] || 0) + 1 })
-    out.push(best.sort((a, b) => a - b))
+    while (!best) { const f = draw(); if (f && !seen.has(f.join())) best = f }
+    seen.add(best.join())
+    best.forEach(n => { used[n]++ })
+    out.push(best)
   }
   return out
 }
@@ -103,15 +88,15 @@ function dltBacks(pool, k) {
   return out
 }
 
-// 一批出 k 注，make(i) 出第 i 注；key 相同的注不重复，直到组合用完
+// 一批出 k 注，make(i) 出第 i 注；key 相同的注不重复，直到组合用完（total 种，用完后允许重复）
 function batch(k, make, key, total) {
-  const seen = {}
+  const seen = new Set()
   const out = []
   while (out.length < k) {
     const t = make(out.length)
     const s = key(t)
-    if (seen[s] && Object.keys(seen).length < total) continue
-    seen[s] = 1
+    if (seen.has(s) && seen.size < total) continue
+    seen.add(s)
     out.push(t)
   }
   return out
@@ -177,9 +162,9 @@ const GAMES = {
     algo: '随机出码',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '3+0': 6, '2+1': 6, '1+1': 6, '0+1': 6 },
     parse: d => ({ red: dig(d.numbers.slice(0, 6)), blue: dig(d.numbers.slice(6)), money: moneys(d, [0, 0, 3000, 500, 30, 5]) }),
-    pick(k) {
+    pick(k) { // 后区洗牌后轮流取（15 注内不重复）；整注（前 6 位 + 后区）同批不重复
       const backs = shuffle(range(15, 0))
-      return range(k, 0).map(i => ({ red: digits(6), blue: [String(backs[i % 15])] }))
+      return batch(k, i => ({ red: digits(6), blue: [String(backs[i % 15])] }), t => t.red.join('') + '+' + t.blue[0], 15e6)
     },
     multi: { labels: ['每位几个', '后区'], positions: [0, 6], front: [2, 10], back: [1, 15], init: [2, 1, 1] },
     pickMulti: (k, B, latest, p) => ({ red: digitTicket(6, k, p || 0), blue: shuffle(range(15, 0)).slice(0, B).sort((a, b) => a - b).map(String) }),
@@ -252,14 +237,14 @@ const asFront = (g, v) => (g.kind === 'balls' ? v.map(pad) : v.map(String))
 function pickWith(id, k, latest, c) {
   const g = GAMES[id]
   const backs = backOptions(id, c, latest)
-  const n = F.count(g, c)
-  if (!n || !backs.length) return []
-  k = Math.min(k, n * backs.length)
-  let fronts
-  if (id === 'ssq') { const m = ssqModel(latest); fronts = F.sample(g, c, Math.min(k, n), v => ssq.score(v, m), m.cut) }
-  else if (id === 'dlt') fronts = F.sample(g, c, Math.min(k, n), dltScore, DLT.cut) // 条件内优先冷门
-  else fronts = F.sample(g, c, Math.min(k, n))
+  if (!backs.length || k <= 0) return []
+  let fronts // 只枚举一遍；满足条件的前区组合数 n < k 时只会返回 n 个，所以 fronts.length = min(k, n)
+  if (id === 'ssq') { const m = ssqModel(latest); fronts = F.sample(g, c, k, v => ssq.score(v, m), m.cut) }
+  else if (id === 'dlt') fronts = F.sample(g, c, k, dltScore, DLT.cut) // 条件内优先冷门
+  else fronts = F.sample(g, c, k)
   const N = fronts.length
+  if (!N) return []
+  k = Math.min(k, N * backs.length)
   // 前区够用：每注不同前区，后区按顺序轮换；前区不够：前区循环，后区每轮换一个 → (前区, 后区) 两两不同
   return range(k, 0).map(i => ({ red: asFront(g, fronts[i % N]), blue: backs[(N >= k ? i : Math.floor(i / N)) % backs.length] }))
 }

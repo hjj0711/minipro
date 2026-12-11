@@ -71,6 +71,49 @@ for (const id of G.IDS) {
   assert(Math.abs(below / 50000 - DLT.share) < 0.01, '冷门线占比 ' + below / 50000)
 }
 
+// 同批去重 + 冷门 + 错开（双色球 / 大乐透前区 / 七星彩整注 / 排列5）
+{
+  const DLT = require('../miniprogram/dlt_model.js')
+  let ssqNum = 0, ssqMax = 0, with3233 = 0, tk = 0
+  for (let r = 0; r < 500; r++) {
+    const ts = pick(16)
+    assert.strictEqual(new Set(ts.map(t => t.red.join())).size, 16, '双色球 16 注红球组合不重复')
+    assert(ts.every(t => score(t.red, model) <= model.cut), '双色球每注仍是冷门')
+    const c = {}
+    pick(10).forEach(t => { tk++; with3233 += t.red.indexOf(32) >= 0 || t.red.indexOf(33) >= 0; t.red.forEach(x => { c[x] = (c[x] || 0) + 1 }) })
+    ssqNum += Object.keys(c).length; ssqMax += Math.max(...Object.values(c))
+  }
+  // 纯冷门随机时 10 注里同一个号平均出现约 7 次、平均 23 个不同号；错开之后要明显好于这个水平
+  assert(ssqMax / 500 < 6 && ssqNum / 500 > 25, `双色球 10 注错开：同号最多平均 ${(ssqMax / 500).toFixed(2)} 次，平均 ${(ssqNum / 500).toFixed(1)} 个不同号`)
+  for (let r = 0; r < 200; r++) {
+    const ts = G.GAMES.dlt.pick(16)
+    assert.strictEqual(new Set(ts.map(t => t.red.join())).size, 16, '大乐透 16 注前区组合不重复')
+    assert(ts.every(t => t.red.reduce((a, n) => a + DLT.front[+n - 1], 0) <= DLT.cut), '大乐透每注前区冷门')
+  }
+  for (let r = 0; r < 300; r++) {
+    const ts = G.GAMES.qxc.pick(16)
+    assert.strictEqual(new Set(ts.map(t => t.red.join('') + '+' + t.blue[0])).size, 16, '七星彩整注不重复')
+  }
+  // batch：组合用完后才允许重复，且不再 O(k²)
+  const b = G.GAMES.plw.pick(3000)
+  assert.strictEqual(new Set(b.map(t => t.red.join(''))).size, 3000, '排列5 3000 注不重复')
+  const t0 = Date.now(); G.GAMES.plw.pick(20000); assert(Date.now() - t0 < 500, '排列5 2 万注要很快：' + (Date.now() - t0) + 'ms')
+}
+// 带条件出码的抽样（水塘抽样，只枚举一遍）：每个满足条件的组合入选概率相同
+{
+  const FL = require('../miniprogram/filters.js')
+  const g = G.GAMES.plw
+  const c = FL.normalize(g, { killF: '0 1 2 3 4 5 6 7', sumMin: '0' }).cond // 剩 8、9：5 位 2^5 = 32 种
+  assert.strictEqual(FL.count(g, c), 32)
+  const hits = {}
+  const T = 32000
+  for (let i = 0; i < T; i++) FL.sample(g, c, 1).forEach(v => { const k = v.join(''); hits[k] = (hits[k] || 0) + 1 })
+  assert.strictEqual(Object.keys(hits).length, 32)
+  assert(Object.values(hits).every(h => h > 800 && h < 1200), '1000 ± 20%：' + JSON.stringify(Object.values(hits)))
+  assert.strictEqual(FL.sample(g, c, 100).length, 32, '组合不够 k 个就全给')
+  assert.strictEqual(new Set(FL.sample(g, c, 10).map(v => v.join(''))).size, 10, '不放回')
+}
+
 // 奖池金额格式
 assert.deepStrictEqual([1174551972, 720239183.45, 34600000, 5000].map(G.yuan), ['11.75 亿', '7.20 亿', '3460 万', '5000 元'])
 
