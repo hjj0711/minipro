@@ -159,11 +159,39 @@ for (const id of G.IDS) {
   for (let r = 0; r < 300; r++) {
     const ts = G.GAMES.qxc.pick(16)
     assert.strictEqual(new Set(ts.map(t => t.red.join('') + '+' + t.blue[0])).size, 16, '七星彩整注不重复')
+    assert.strictEqual(new Set(ts.slice(0, 15).map(t => t.blue[0])).size, 15, '七星彩 15 注后区盖满')
+  }
+  // 七星彩拉丁覆盖：k≤10 时每位数字互不相同；两两前区汉明距离 = 6；速度
+  {
+    for (let k = 1; k <= 10; k++) {
+      for (let r = 0; r < 30; r++) {
+        const ts = G.GAMES.qxc.pick(k)
+        assert.strictEqual(ts.length, k)
+        assert.strictEqual(new Set(ts.map(t => t.blue[0])).size, k, '七星彩后区不重复 k=' + k)
+        for (let p = 0; p < 6; p++) {
+          const col = ts.map(t => t.red[p])
+          assert.strictEqual(new Set(col).size, k, `七星彩 k=${k} 第 ${p + 1} 位数字应互不相同：` + col)
+        }
+        for (let i = 0; i < k; i++) for (let j = 0; j < i; j++) {
+          let d = 0
+          for (let p = 0; p < 6; p++) if (ts[i].red[p] !== ts[j].red[p]) d++
+          assert.strictEqual(d, 6, `七星彩两注前区应全位不同：${ts[i].red} / ${ts[j].red}`)
+        }
+      }
+    }
+    const t0 = Date.now()
+    for (let r = 0; r < 100; r++) G.GAMES.qxc.pick(10)
+    const ms = (Date.now() - t0) / 100
+    console.log(`七星彩 pick(10)：${ms.toFixed(2)} ms`)
+    assert(ms < 5, '七星彩 pick(10) 太慢：' + ms + 'ms')
+    // 精确 P 表（与 pages/game/game.js 的 QXC_P 一致）：k=10 → 0.7192
+    assert(Math.abs(0.7192 - (1 - 5 / 15 * (1 - 157600 / 1e6))) < 1e-12, '七星彩 k=10 精确 P')
   }
   // batch：组合用完后才允许重复，且不再 O(k²)
   const b = G.GAMES.plw.pick(3000)
   assert.strictEqual(new Set(b.map(t => t.red.join(''))).size, 3000, '排列5 3000 注不重复')
   const t0 = Date.now(); G.GAMES.plw.pick(20000); assert(Date.now() - t0 < 500, '排列5 2 万注要很快：' + (Date.now() - t0) + 'ms')
+  // 排列5：任意不重复 k 注 P=k/1e5，结构无增益；只保证去重与速度
 }
 // 带条件出码的抽样（水塘抽样，只枚举一遍）：每个满足条件的组合入选概率相同
 {

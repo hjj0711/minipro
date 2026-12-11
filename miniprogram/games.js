@@ -143,6 +143,44 @@ function dltBacks(pool, k) {
   return out
 }
 
+
+// 七星彩前区：每位在每 10 注内用 0–9 的一个随机排列（拉丁覆盖）。
+// 精确枚举全部 1500 万种开奖后：k≤10 时「至少中一注」的概率是常数，且距并集上界 ≤0.03pp（见 minipro-bt 报告）。
+// 后区仍轮流不重复；k≥15 时后区盖满，必中六等奖。
+function qxcFronts(k) {
+  const fronts = Array.from({ length: k }, () => new Array(6))
+  for (let p = 0; p < 6; p++) {
+    for (let r0 = 0; r0 < k; r0 += 10) {
+      const perm = shuffle(range(10, 0))
+      const n = Math.min(10, k - r0)
+      for (let i = 0; i < n; i++) fronts[r0 + i][p] = perm[i]
+    }
+  }
+  return fronts
+}
+
+// 条件出码时：在候选前区里贪心挑 k 注，让每位数字尽量少重复（逼近无条件时的拉丁覆盖）
+function spreadQxc(cand, k) {
+  if (cand.length <= k) return cand.slice(0, k)
+  const used = [new Uint8Array(10), new Uint8Array(10), new Uint8Array(10), new Uint8Array(10), new Uint8Array(10), new Uint8Array(10)]
+  const out = []
+  const rest = cand.slice()
+  while (out.length < k && rest.length) {
+    let bi = 0
+    let bb = Infinity
+    for (let i = 0; i < rest.length; i++) {
+      const v = rest[i]
+      let cost = 0
+      for (let p = 0; p < 6; p++) cost += used[p][v[p]]
+      if (cost < bb) { bb = cost; bi = i; if (!cost) break }
+    }
+    const v = rest.splice(bi, 1)[0]
+    out.push(v)
+    for (let p = 0; p < 6; p++) used[p][v[p]]++
+  }
+  return out
+}
+
 // 一批出 k 注，make(i) 出第 i 注；key 相同的注不重复，直到组合用完（total 种，用完后允许重复）
 function batch(k, make, key, total) {
   const seen = new Set()
@@ -214,12 +252,13 @@ const GAMES = {
     name: '七星彩', kind: 'digits', front: 6, back: 1, pool: [10, 15], issueLen: 5, days: [0, 2, 5], at: [21, 25],
     anchor: { issue: '26138', date: '2026-12-01' },
     theme: { title: '七星彩 · 北斗观星', seal: '观星', accent: '#4338CA', paper: '#EDEEF5', nav: ['#ffffff', '#0B1026'] }, // 7 个号 = 北斗七星
-    algo: '随机出码',
+    algo: '覆盖出码',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '3+0': 6, '2+1': 6, '1+1': 6, '0+1': 6 },
     parse: d => ({ red: dig(d.numbers.slice(0, 6)), blue: dig(d.numbers.slice(6)), money: moneys(d, [0, 0, 3000, 500, 30, 5]) }),
-    pick(k) { // 后区洗牌后轮流取（15 注内不重复）；整注（前 6 位 + 后区）同批不重复
+    pick(k) { // 前区拉丁覆盖（每位每 10 注内数字不重复）+ 后区轮流不重复；整注同批不重复
+      const fronts = qxcFronts(k)
       const backs = shuffle(range(15, 0))
-      return batch(k, i => ({ red: digits(6), blue: [String(backs[i % 15])] }), t => t.red.join('') + '+' + t.blue[0], 15e6)
+      return batch(k, i => ({ red: fronts[i].map(String), blue: [String(backs[i % 15])] }), t => t.red.join('') + '+' + t.blue[0], 15e6)
     },
     multi: { labels: ['每位几个', '后区'], positions: [0, 6], front: [2, 10], back: [1, 15], init: [2, 1, 1] },
     pickMulti: (k, B, latest, p) => ({ red: digitTicket(6, k, p || 0), blue: shuffle(range(15, 0)).slice(0, B).sort((a, b) => a - b).map(String) }),
@@ -228,7 +267,7 @@ const GAMES = {
     name: '排列5', kind: 'digits', front: 5, back: 0, pool: [10, 0], issueLen: 5, days: [0, 1, 2, 3, 4, 5, 6], at: [21, 25],
     anchor: { issue: '26323', date: '2026-12-03' },
     theme: { title: '排列5 · 五行排盘', seal: '五行', accent: '#0F766E', paper: '#EEF3EA', nav: ['#000000', '#EEF3EA'] }, // 5 位 = 木火土金水
-    algo: '随机出码',
+    algo: '随机出码', // 固定奖、只有全中才奖：任意不重复选号的 P(≥1)=k/1e5、期望都一样，结构优化无效
     levels: { '5+0': 1 },
     parse: d => ({ red: dig(d.numbers), blue: [], money: [100000] }), // 只有一个固定奖
     pick: k => batch(k, () => ({ red: digits(5), blue: [] }), t => t.red.join(''), 1e5),
@@ -304,6 +343,10 @@ function pickWith(id, k, latest, c) {
     fronts = spreadSsq(cold.concat(more.filter(v => !key.has(v.join()))), k, v => sc(v) <= m.cut)
   }
   else if (id === 'dlt') fronts = F.sample(g, c, k, dltScore, DLT.cut) // 条件内优先冷门
+  else if (id === 'qxc') { // 多抽候选，再按位错开（逼近拉丁覆盖）
+    const n = Math.min(Math.max(30 * k, k), 3000)
+    fronts = spreadQxc(F.sample(g, c, n), k)
+  }
   else fronts = F.sample(g, c, k)
   const N = fronts.length
   if (!N) return []
