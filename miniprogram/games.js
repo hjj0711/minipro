@@ -5,6 +5,7 @@
 const ssq = require('./ssq.js')
 const F = require('./filters.js')
 const DLT = require('./dlt_model.js') // 大乐透人气模型（tools/dlt.py 训练）
+const TPL = require('./dlt_templates.js') // 大乐透 1–20 注最优模板（tools/exact/gen_dlt_templates.py 离线算好）
 const dltScore = v => v.reduce((s, n) => s + DLT.front[n - 1], 0) // 前区人气分，越低买的人越少
 const dltBackScore = p => DLT.back[p[0] - 1] + DLT.back[p[1] - 1]
 
@@ -30,41 +31,95 @@ const moneys = (d, fixed) => fixed.map((m, i) => +((d.prizes || []).filter(p => 
 const ball = a => a.map(n => pad(+n))
 const dig = a => a.map(n => String(+n))
 
-// 大乐透冷门 + 错开：每注都在「人气最低 20%」的前区组合里，再从中挑和本批已出号码重叠最少的；同批前区组合不重复
-// 抽样用部分洗牌（只换 5 次、不建数组），先攒 DLT_CAND 个冷门候选再挑，比每次洗全部 35 个号快一个数量级
-const DLT_CAND = 60
-function dltFronts(k) {
+// ---- 大乐透：模板 + 随机重标号 ----
+// 离线用全枚举（21,425,712 种开奖）+ 模拟退火，为 k = 1–20 各找一组「至少中一注」概率最高的 k 注（前区都在人气最低 30%），存在 dlt_templates.js。
+// 出码时把模板随机「换号」：前区 35 个号做随机对换（换完所有注仍在冷门 30% 才接受）、后区 12 个号随机置换。
+// 换号是对称变换，开奖分布不变，所以每次出的这批号「至少中一注」的概率都精确等于模板值；单注中奖概率和期望都不变。
+// 每次换出来的号都不一样，不会人人买同一批（同号多了，中了要分奖）
+const TPL_STEPS = 1500 // 前区随机对换的尝试次数
+let tplCut = null
+function dltCut30() { // 前区人气分 <= 这条线 = 最冷 30%；模型更新过就按新权重枚举一遍重算（只算一次）
+  if (tplCut != null) return tplCut
+  if (TPL.issue === DLT.issue) return (tplCut = TPL.cut + 1e-9)
+  const v = new Float64Array(324632)
+  let n = 0
+  const w = DLT.front
+  for (let a = 0; a < 35; a++) for (let b = a + 1; b < 35; b++) for (let c = b + 1; c < 35; c++) for (let d = c + 1; d < 35; d++) {
+    const s4 = w[a] + w[b] + w[c] + w[d]
+    for (let e = d + 1; e < 35; e++) v[n++] = s4 + w[e]
+  }
+  v.sort()
+  return (tplCut = v[Math.ceil(TPL.share * n) - 1] + 1e-9)
+}
+function dltFromTemplate(k) {
+  const T = TPL.t[k]
+  if (!T) return null
+  const cut = dltCut30()
+  const w = DLT.front
+  const perm = range(36, 0) // perm[x] = 模板号 x 换成的号
+  const hotOf = () => { let h = 0; for (let i = 0; i < T.f.length; i++) { const f = T.f[i]; if (w[perm[f[0]] - 1] + w[perm[f[1]] - 1] + w[perm[f[2]] - 1] + w[perm[f[3]] - 1] + w[perm[f[4]] - 1] > cut) h++ } return h }
+  let hot = hotOf() // 模板按当前模型都冷时为 0；模型换过权重时随机对换只会让「不冷的注」越来越少
+  for (let s = 0; s < TPL_STEPS; s++) {
+    const a = 1 + rand(35)
+    const b = 1 + rand(35)
+    if (a === b) continue
+    let t = perm[a]; perm[a] = perm[b]; perm[b] = t
+    const h = hotOf()
+    if (h <= hot) hot = h
+    else { t = perm[a]; perm[a] = perm[b]; perm[b] = t }
+  }
+  // 后区：12 个号随机置换，试 30 个挑后区人气分总和最低的（仍然每次不同）
+  let pb = null
+  let pbScore = Infinity
+  for (let r = 0; r < 30; r++) {
+    const q = [0].concat(shuffle(range(12, 1)))
+    let sc = 0
+    for (let i = 0; i < T.b.length; i++) sc += dltBackScore([q[T.b[i][0]], q[T.b[i][1]]])
+    if (sc < pbScore) { pbScore = sc; pb = q }
+  }
+  const asc = (x, y) => x - y
+  return T.f.map((f, i) => ({ red: f.map(x => perm[x]).sort(asc), blue: T.b[i].map(y => pb[y]).sort(asc) }))
+}
+
+// 没有模板时（k > 20）：结构随机。前区在最冷 30% 里随机构造，和本批每注最多共用 1 个号、号码出现次数均衡；
+// 后区用 dltBacks（组合不重复、号码均衡）。每注抽样有上限，凑不出就放宽（先放开共用限制，再放开冷门），绝不死循环
+function dltStructured(k) {
+  const cut = dltCut30()
+  const cap = Math.ceil(5 * k / 35)
+  const cover = new Uint8Array(36 * 36)
   const used = new Int16Array(36)
   const seen = new Set()
   const box = new Int8Array(35)
   const out = []
-  const draw = () => { // 均匀抽 5 个前区号；是冷门返回升序数组，否则 null
+  const draw = (pair, cold) => {
     for (let i = 0; i < 35; i++) box[i] = i + 1
+    let n = 0
     let sc = 0
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 35 && n < 5; i++) {
       const j = i + rand(35 - i)
       const x = box[j]; box[j] = box[i]; box[i] = x
+      if (pair && used[x] >= cap) continue
+      let ok = true
+      if (pair) for (let q = 0; q < n; q++) if (cover[box[q] * 36 + x]) { ok = false; break }
+      if (!ok) continue
+      box[i] = box[n]; box[n] = x; n++
       sc += DLT.front[x - 1]
     }
-    return sc <= DLT.cut ? Array.prototype.slice.call(box, 0, 5).sort((a, b) => a - b) : null
+    if (n < 5 || (cold && sc > cut)) return null
+    const f = Array.prototype.slice.call(box, 0, 5).sort((a, b) => a - b)
+    return seen.has(f.join()) ? null : f
   }
   for (let i = 0; i < k; i++) {
-    let best = null
-    let bestKey = Infinity
-    for (let tries = 0, n = 0; tries < 100000 && n < DLT_CAND; tries++) { // 冷门约占 1/5，每注攒够候选就停
-      const f = draw()
-      if (!f || seen.has(f.join())) continue
-      n++
-      let key = 0
-      for (let j = 0; j < 5; j++) key += used[f[j]]
-      if (key < bestKey) { best = f; bestKey = key; if (!key) break }
-    }
-    while (!best) { const f = draw(); if (f && !seen.has(f.join())) best = f }
-    seen.add(best.join())
-    best.forEach(n => { used[n]++ })
-    out.push(best)
+    let f = null
+    for (let t = 0; t < 4000 && !f; t++) f = draw(true, true)
+    for (let t = 0; t < 4000 && !f; t++) f = draw(false, true)
+    while (!f) f = draw(false, false)
+    seen.add(f.join())
+    for (let a = 0; a < 5; a++) { used[f[a]]++; for (let b = 0; b < 5; b++) cover[f[a] * 36 + f[b]] = 1 }
+    out.push(f)
   }
-  return out
+  const backs = dltBacks(range(12, 1), k)
+  return out.map((red, i) => ({ red, blue: backs[i % backs.length] }))
 }
 
 // 大乐透后区：先在人气最低的 30% 组合里随机，再按冷→热；同批组合不重复、号码尽量错开
@@ -147,9 +202,9 @@ const GAMES = {
       if (!(d.prizes || []).some(p => +p.level === 7)) m[6] = m[2] > 5000 ? 7 : 5 // 数据没给七等：按三等是否上调推断
       return Object.assign(nums, { money: m })
     },
-    pick(k) { // 冷门（人气最低 20%）+ 同批号码错开
-      const backs = dltBacks(range(12, 1), k)
-      return dltFronts(k).map((red, i) => ({ red: red.map(pad), blue: backs[i % backs.length].map(pad) }))
+    pick(k) { // 1–20 注：最优模板 + 随机换号（前区都在最冷 30%）；更多注：结构随机
+      if (k <= 0) return []
+      return (dltFromTemplate(k) || dltStructured(k)).map(t => ({ red: t.red.map(pad), blue: t.blue.map(pad) }))
     },
     // ponytail: 没查到体彩公布的复式上限，先按前区 20、后区 12；页面会显示注数和金额
     multi: { labels: ['前区', '后区'], front: [5, 20], back: [2, 12], init: [6, 3] },
@@ -239,7 +294,15 @@ function pickWith(id, k, latest, c) {
   const backs = backOptions(id, c, latest)
   if (!backs.length || k <= 0) return []
   let fronts // 只枚举一遍；满足条件的前区组合数 n < k 时只会返回 n 个，所以 fronts.length = min(k, n)
-  if (id === 'ssq') { const m = ssqModel(latest); fronts = F.sample(g, c, k, v => ssq.score(v, m), m.cut) }
+  if (id === 'ssq') { // 多抽一些候选（冷门优先），再挑出两两最多共用 1 个红球的 k 注（挑不满就补冲突最少的）
+    const m = ssqModel(latest)
+    const sc = v => ssq.score(v, m)
+    const cold = F.sample(g, c, Math.min(20 * k, 2000), sc, m.cut)
+    // 冷门组合扎堆在少数号上，k 大时凑不出两两只共用 1 个号的；再加一批条件内均匀抽的候选（多枚举一遍）
+    const more = k > 1 ? F.sample(g, c, Math.min(300 * k, 5000)) : []
+    const key = new Set(cold.map(v => v.join()))
+    fronts = spreadSsq(cold.concat(more.filter(v => !key.has(v.join()))), k, v => sc(v) <= m.cut)
+  }
   else if (id === 'dlt') fronts = F.sample(g, c, k, dltScore, DLT.cut) // 条件内优先冷门
   else fronts = F.sample(g, c, k)
   const N = fronts.length
@@ -247,6 +310,48 @@ function pickWith(id, k, latest, c) {
   k = Math.min(k, N * backs.length)
   // 前区够用：每注不同前区，后区按顺序轮换；前区不够：前区循环，后区每轮换一个 → (前区, 后区) 两两不同
   return range(k, 0).map(i => ({ red: asFront(g, fronts[i % N]), blue: backs[(N >= k ? i : Math.floor(i / N)) % backs.length] }))
+}
+
+// 双色球条件出码：候选里冷门在前，贪心挑和已选每注最多共用 1 个号的；冷门组合扎堆在少数号上，k 大时先用完冷门会卡住，
+// 所以试几种「先放几个冷门」的顺序，取无冲突注数最多（一样多取冷门多）的一种；不够 k 注再按冲突最少补齐。
+// 胆码 ≥ 2 个时每注都含这几个胆，做不到两两只共用 1 个，就退化成冲突最少
+function spreadSsq(cand, k, isCold) {
+  const cold = cand.filter(isCold)
+  const warm = cand.filter(v => !isCold(v))
+  const cover = new Uint8Array(34 * 34)
+  const clash = v => { let b = 0; for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) b += cover[v[i] * 34 + v[j]]; return b }
+  const take = v => { for (let i = 0; i < v.length; i++) for (let j = 0; j < v.length; j++) cover[v[i] * 34 + v[j]] = 1 }
+  const greedy = order => {
+    cover.fill(0)
+    const out = []
+    for (const v of order) if (out.length < k && !clash(v)) { out.push(v); take(v) }
+    return out
+  }
+  let best = null
+  for (const L of [Infinity, 12, 8, 6, 4, 2, 0]) {
+    const out = greedy(cold.slice(0, L).concat(warm, cold.slice(L)))
+    const nc = out.filter(isCold).length
+    if (!best || out.length > best.out.length || (out.length === best.out.length && nc > best.nc)) best = { out, nc }
+    if (out.length === k && L <= k) break
+  }
+  for (let r = 0; r < 30 && best.out.length < k; r++) { // 还不够：打乱顺序多试几次（每次只是线性扫一遍候选）
+    const out = greedy(shuffle(cold.slice(0, 1 + rand(k))).concat(shuffle(warm.slice())))
+    const nc = out.filter(isCold).length
+    if (out.length > best.out.length || (out.length === best.out.length && nc > best.nc)) best = { out, nc }
+  }
+  const out = best.out
+  cover.fill(0)
+  out.forEach(take)
+  const used = new Set(out.map(v => v.join()))
+  const rest = cold.concat(warm).filter(v => !used.has(v.join()))
+  while (out.length < k && rest.length) {
+    let bi = 0
+    let bb = Infinity
+    for (let i = 0; i < rest.length; i++) { const b = clash(rest[i]); if (b < bb) { bb = b; bi = i; if (!b) break } }
+    const v = rest.splice(bi, 1)[0]
+    out.push(v); take(v)
+  }
+  return out
 }
 
 // 复式 + 条件：只用胆码和杀号（形态条件对复式不成立）
