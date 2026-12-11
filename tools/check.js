@@ -186,6 +186,53 @@ for (const id of G.IDS) {
     assert(ms < 5, '七星彩 pick(10) 太慢：' + ms + 'ms')
     // 精确 P 表（与 pages/game/game.js 的 QXC_P 一致）：k=10 → 0.7192
     assert(Math.abs(0.7192 - (1 - 5 / 15 * (1 - 157600 / 1e6))) < 1e-12, '七星彩 k=10 精确 P')
+    // k=11–14：均衡模板 + 每位随机换数字 + 随机换位；每位数字出现次数均衡（1 或 2 次），两两最多同一位相同；后区不重复
+    for (let k = 11; k <= 14; k++) for (let r = 0; r < 30; r++) {
+      const ts = G.GAMES.qxc.pick(k)
+      assert.strictEqual(new Set(ts.map(t => t.blue[0])).size, k, '七星彩后区不重复 k=' + k)
+      const f = ts.map(t => t.red.map(Number))
+      for (let p = 0; p < 6; p++) {
+        const cnt = new Array(10).fill(0); f.forEach(v => cnt[v[p]]++)
+        assert(Math.max(...cnt) - Math.min(...cnt) <= 1 && Math.min(...cnt) >= 1, `七星彩 k=${k} 第 ${p + 1} 位数字次数应均衡：` + cnt)
+      }
+      for (let i = 0; i < k; i++) for (let j = 0; j < i; j++) {
+        let a = 0
+        for (let p = 0; p < 6; p++) if (f[i][p] === f[j][p]) a++
+        assert(a <= 1, `七星彩 k=${k} 两注前区最多同一位相同：${f[i]} / ${f[j]}`)
+      }
+    }
+    // 大批量不死循环、不重复（k>15 时后区循环使用）
+    for (const k of [16, 31, 200]) assert.strictEqual(new Set(G.GAMES.qxc.pick(k).map(t => t.red.join('') + '+' + t.blue[0])).size, k, '七星彩 ' + k + ' 注不重复')
+  }
+  // 七星彩条件出码：只有杀号时直接做拉丁覆盖；形态条件时候选 + 按位错开；都要满足条件、不重复
+  {
+    const FL = require('../miniprogram/filters.js')
+    for (const raw of [{ killF: '0 1 2' }, { killB: '0 1 2 3' }, { dan: '7' }, { sumMin: '30' }, { odd: 3 }]) {
+      const c = FL.normalize(G.GAMES.qxc, raw).cond
+      for (const k of [5, 10, 13]) {
+        const ts = G.pickWith('qxc', k, null, c)
+        assert.strictEqual(ts.length, k)
+        assert.strictEqual(new Set(ts.map(t => t.red.join('') + '+' + t.blue[0])).size, k, '七星彩条件出码不重复 ' + JSON.stringify(raw))
+        assert(ts.every(t => FL.frontOK(G.GAMES.qxc, t.red.map(Number), c) && !c.killB.includes(+t.blue[0])), '七星彩条件出码满足条件 ' + JSON.stringify(raw))
+        if (raw.killF && k <= 5) for (let p = 0; p < 6; p++) assert.strictEqual(new Set(ts.map(t => t.red[p])).size, k, '七星彩只杀号时按位错开')
+      }
+    }
+    const t0 = Date.now()
+    for (let r = 0; r < 10; r++) G.pickWith('qxc', 10, null, FL.normalize(G.GAMES.qxc, { dan: '7' }).cond)
+    const ms = (Date.now() - t0) / 10
+    console.log(`七星彩条件出码 pickWith(10)：${ms.toFixed(1)} ms`)
+    assert(ms < 400, '七星彩条件出码太慢：' + ms + 'ms')
+  }
+  // 数字类复式 + 必含：整张复式里要出现必含数字
+  {
+    const FL = require('../miniprogram/filters.js')
+    for (const id of ['plw', 'qxc']) for (const dan of ['7', '3 8']) {
+      const c = FL.normalize(G.GAMES[id], { dan }).cond
+      for (let r = 0; r < 50; r++) {
+        const t = G.pickMultiWith(id, 2, id === 'qxc' ? 2 : 0, null, 1, c)
+        assert(c.dan.every(d => t.red.some(s => s.includes(String(d)))), id + ' 复式应含必含数字 ' + dan + '：' + JSON.stringify(t.red))
+      }
+    }
   }
   // batch：组合用完后才允许重复，且不再 O(k²)
   const b = G.GAMES.plw.pick(3000)

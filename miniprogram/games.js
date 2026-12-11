@@ -147,12 +147,28 @@ function dltBacks(pool, k) {
 // 七星彩前区：每位在每 10 注内用 0–9 的一个随机排列（拉丁覆盖）。
 // 精确枚举全部 1500 万种开奖后：k≤10 时「至少中一注」的概率是常数，且距并集上界 ≤0.03pp（见 minipro-bt 报告）。
 // 后区仍轮流不重复；k≥15 时后区盖满，必中六等奖。
-function qxcFronts(k) {
+// k=11–14：离线模拟退火找到的均衡模板（每位每个数字出现 1 或 2 次，两两最多同一位相同），
+// 比「10 注一块拉丁 + 余下注另起一块」覆盖更多：前区覆盖 171833/186065/200304/214508（原均值约 170966/184293/197587/210861）。
+// 出码时每位数字随机重标号、六位随机换位，都是对称变换，精确 P 不变。
+const QXC_TPL = {
+  11: ['747945', '696621', '463482', '051854', '805161', '924297', '332033', '279700', '580518', '108329', '615376'],
+  12: ['349986', '720113', '403090', '837874', '686468', '916257', '584359', '394228', '518426', '272535', '155601', '061742'],
+  13: ['612034', '537585', '741240', '258409', '600952', '069057', '014996', '984372', '102197', '425863', '960136', '876711', '393628'],
+  14: ['793128', '125344', '132960', '964291', '800037', '537779', '528413', '086682', '417943', '278369', '659506', '215710', '341855', '472474'],
+}
+function qxcFronts(k, allowed) {
+  const A = allowed || range(10, 0) // 可用数字（条件出码杀号后可能不足 10 个）
+  const m = A.length
+  if (QXC_TPL[k] && m === 10) {
+    const perm = shuffle(range(6, 0)) // 位的随机换位
+    const rel = perm.map(() => shuffle(range(10, 0)))
+    return shuffle(QXC_TPL[k].map(s => perm.map(p => rel[p][+s[p]])))
+  }
   const fronts = Array.from({ length: k }, () => new Array(6))
   for (let p = 0; p < 6; p++) {
-    for (let r0 = 0; r0 < k; r0 += 10) {
-      const perm = shuffle(range(10, 0))
-      const n = Math.min(10, k - r0)
+    for (let r0 = 0; r0 < k; r0 += m) {
+      const perm = shuffle(A.slice())
+      const n = Math.min(m, k - r0)
       for (let i = 0; i < n; i++) fronts[r0 + i][p] = perm[i]
     }
   }
@@ -160,7 +176,7 @@ function qxcFronts(k) {
 }
 
 // 条件出码时：在候选前区里贪心挑 k 注，让每位数字尽量少重复（逼近无条件时的拉丁覆盖）
-function spreadQxc(cand, k) {
+function spreadQxc(cand, k, ls = true) {
   if (cand.length <= k) return cand.slice(0, k)
   const used = [new Uint8Array(10), new Uint8Array(10), new Uint8Array(10), new Uint8Array(10), new Uint8Array(10), new Uint8Array(10)]
   const out = []
@@ -177,6 +193,24 @@ function spreadQxc(cand, k) {
     const v = rest.splice(bi, 1)[0]
     out.push(v)
     for (let p = 0; p < 6; p++) used[p][v[p]]++
+  }
+  // 局部搜索：试着把已选的一注换成候选里没选的一注，只要每位重复更少就换（贪心常常停在差一点的排法上）
+  if (ls && out.length === k && rest.length) {
+    const cnt = used.map(u => Int32Array.from(u))
+    const cost = sel => { let c = 0; for (let p = 0; p < 6; p++) { const u = new Int32Array(10); sel.forEach(v => u[v[p]]++); for (let d = 0; d < 10; d++) c += u[d] * (u[d] - 1) / 2 } return c }
+    let cur = cost(out)
+    for (let it = 0; it < 3000 && cur > 0; it++) {
+      const i = rand(k)
+      const j = rand(rest.length)
+      const a = out[i]
+      const b = rest[j]
+      let d = 0
+      for (let p = 0; p < 6; p++) if (a[p] !== b[p]) d += cnt[p][b[p]] - (cnt[p][a[p]] - 1)
+      if (d < 0) {
+        for (let p = 0; p < 6; p++) { cnt[p][a[p]]--; cnt[p][b[p]]++ }
+        out[i] = b; rest[j] = a; cur += d
+      }
+    }
   }
   return out
 }
@@ -258,7 +292,17 @@ const GAMES = {
     pick(k) { // 前区拉丁覆盖（每位每 10 注内数字不重复）+ 后区轮流不重复；整注同批不重复
       const fronts = qxcFronts(k)
       const backs = shuffle(range(15, 0))
-      return batch(k, i => ({ red: fronts[i].map(String), blue: [String(backs[i % 15])] }), t => t.red.join('') + '+' + t.blue[0], 15e6)
+      // 前区是预先排好的，重复时不能靠重抽（会死循环）：k>15 时同一后区隔 15 注再用，极小概率前区也相同，这时随机换掉这一注的前区
+      const seen = new Set()
+      const out = []
+      for (let i = 0; i < k; i++) {
+        let red = fronts[i].map(String)
+        const blue = String(backs[i % 15])
+        for (let t = 0; t < 100 && seen.has(red.join('') + '+' + blue) && seen.size < 15e6; t++) red = digits(6)
+        seen.add(red.join('') + '+' + blue)
+        out.push({ red, blue: [blue] })
+      }
+      return out
     },
     multi: { labels: ['每位几个', '后区'], positions: [0, 6], front: [2, 10], back: [1, 15], init: [2, 1, 1] },
     pickMulti: (k, B, latest, p) => ({ red: digitTicket(6, k, p || 0), blue: shuffle(range(15, 0)).slice(0, B).sort((a, b) => a - b).map(String) }),
@@ -332,6 +376,7 @@ function pickWith(id, k, latest, c) {
   const g = GAMES[id]
   const backs = backOptions(id, c, latest)
   if (!backs.length || k <= 0) return []
+  let qa // 七星彩条件出码：前区剩下的数字
   let fronts // 只枚举一遍；满足条件的前区组合数 n < k 时只会返回 n 个，所以 fronts.length = min(k, n)
   if (id === 'ssq') { // 多抽一些候选（冷门优先），再挑出两两最多共用 1 个红球的 k 注（挑不满就补冲突最少的）
     const m = ssqModel(latest)
@@ -343,9 +388,14 @@ function pickWith(id, k, latest, c) {
     fronts = spreadSsq(cold.concat(more.filter(v => !key.has(v.join()))), k, v => sc(v) <= m.cut)
   }
   else if (id === 'dlt') fronts = F.sample(g, c, k, dltScore, DLT.cut) // 条件内优先冷门
-  else if (id === 'qxc') { // 多抽候选，再按位错开（逼近拉丁覆盖）
-    const n = Math.min(Math.max(30 * k, k), 3000)
-    fronts = spreadQxc(F.sample(g, c, n), k)
+  // 只有杀号：没杀前区数字时直接用拉丁覆盖 / 模板（k=11–14 也用模板）；
+  // 杀了数字但剩下的仍 ≥ k（k≤10）时在剩下的数字上做拉丁覆盖。
+  // 剩下的数字少于 k 时直接排反而比候选贪心差一点（k=10 杀 3 个：0.7165 对 0.7171），仍走候选
+  else if (id === 'qxc' && !F.hasShape(c) && ((qa = range(10, 0).filter(x => c.killF.indexOf(x) < 0)).length === 10 || (k <= 10 && qa.length >= k)))
+    fronts = qxcFronts(k, qa)
+  else if (id === 'qxc') { // 多抽候选，再按位错开 + 局部搜索（逼近拉丁覆盖）
+    // 杀了前区数字时：沿用原来的 30k 个候选、不做局部搜索（实测候选更多或局部搜索反而略差，约 0.01–0.03pp）
+    fronts = spreadQxc(F.sample(g, c, c.killF.length ? Math.min(Math.max(30 * k, k), 3000) : 3000), k, !c.killF.length)
   }
   else fronts = F.sample(g, c, k)
   const N = fronts.length
@@ -411,8 +461,20 @@ function pickMultiWith(id, f, b, latest, p, c) {
   }
   const digitPool = F.frontValues(g).filter(x => c.killF.indexOf(x) < 0)
   const multi = shuffle(range(g.front, 0)).slice(0, p || 0)
-  const red = range(g.front, 0).map(i => shuffle(digitPool.slice()).slice(0, multi.indexOf(i) >= 0 ? f : 1).sort((x, y) => x - y).join(''))
-  return { red, blue: shuffle(backPool.slice()).slice(0, b).sort((x, y) => x - y).map(String) }
+  const red = range(g.front, 0).map(i => shuffle(digitPool.slice()).slice(0, multi.indexOf(i) >= 0 ? f : 1))
+  // 必含：整张复式里至少出现一次（和球类复式的胆码一样）。缺的就替换某个不是必含的数字
+  for (const d of c.dan) {
+    if (red.some(s => s.indexOf(d) >= 0)) continue
+    const spots = []
+    const times = x => red.reduce((n, s) => n + (s.indexOf(x) >= 0 ? 1 : 0), 0)
+    // 优先替换不是必含的数字；都是必含时替换重复出现的必含（位数不够放下全部必含时尽力而为）
+    red.forEach((s, i) => s.forEach((x, j) => { if (c.dan.indexOf(x) < 0) spots.push([i, j]) }))
+    if (!spots.length) red.forEach((s, i) => s.forEach((x, j) => { if (times(x) > 1) spots.push([i, j]) }))
+    if (!spots.length) continue
+    const [i, j] = spots[rand(spots.length)]
+    red[i][j] = d
+  }
+  return { red: red.map(s => s.sort((x, y) => x - y).join('')), blue: shuffle(backPool.slice()).slice(0, b).sort((x, y) => x - y).map(String) }
 }
 
 // ---- 奖级表（上期开奖的「奖金」弹窗）----
