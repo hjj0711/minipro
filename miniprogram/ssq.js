@@ -16,11 +16,53 @@ function score(red, m) {
   return red.reduce((s, n) => s + m.weights[n - 1] + (m.prevRed.indexOf(n) >= 0 ? m.repeat : 0), 0)
 }
 
-function pick(k, m = M) {
+// 每个号码的分（权重 + 与上期重号项），预先算好，抽样时直接查表；按模型对象缓存
+const tables = new WeakMap()
+function table(m) {
+  let t = tables.get(m)
+  if (!t) {
+    t = new Float64Array(34)
+    for (let n = 1; n <= 33; n++) t[n] = m.weights[n - 1] + (m.prevRed.indexOf(n) >= 0 ? m.repeat : 0)
+    tables.set(m, t)
+  }
+  return t
+}
+
+// 同一批里「错开」：冷门红球组合里 32、33 之类的号码人气分极低，纯随机抽冷门组合时一批 10 注几乎都带 32/33
+// （单注冷门组合里 32 占 64%、33 占 45%）。所以每注先抽 CAND 个冷门候选，挑和本批已出号码重叠最少的那个；
+// 每一注仍然 score <= cut（冷门），同批红球组合不重复。第一注没有可重叠的，就是纯冷门随机。
+const CAND = 64
+function pick(k, m = M, cand = CAND) {
+  const t = table(m)
+  const box = new Int8Array(33)
   const out = []
+  const used = new Int16Array(34) // 本批每个号码已出现的次数
+  const seen = new Set()
+  const draw = () => { // 均匀抽 6 个红球，是冷门就返回升序数组，否则 null（不建数组，抽样快）
+    for (let i = 0; i < 33; i++) box[i] = i + 1
+    let sc = 0
+    for (let i = 0; i < 6; i++) {
+      const j = i + Math.floor(Math.random() * (33 - i))
+      const x = box[j]; box[j] = box[i]; box[i] = x
+      sc += t[x]
+    }
+    return sc <= m.cut ? Array.prototype.slice.call(box, 0, 6).sort((a, b) => a - b) : null
+  }
   while (out.length < k) {
-    const red = sample6()
-    if (score(red, m) <= m.cut) out.push({ red, blue: m.blues[out.length % 16] })
+    let best = null
+    let bestKey = Infinity
+    for (let tries = 0, n = 0; tries < 200000 && n < cand; tries++) {
+      const red = draw()
+      if (!red || seen.has(red.join())) continue
+      n++
+      let key = 0
+      for (let i = 0; i < 6; i++) key += used[red[i]]
+      if (key < bestKey) { best = red; bestKey = key; if (!key) break }
+    }
+    while (!best) { const red = draw(); if (red && !seen.has(red.join())) best = red } // 冷门线极端严格时兜底：抽到为止
+    seen.add(best.join())
+    best.forEach(n => { used[n]++ })
+    out.push({ red: best, blue: m.blues[out.length % 16] })
   }
   return out
 }
