@@ -11,7 +11,48 @@ const live = withPrev([1, 2, 3, 4, 5, 6])
 assert(live.cut !== model.cut && Math.abs(coldShare(live) - 0.05) < 0.004, '换上期号后重算的冷门线')
 const t16 = pick(16)
 assert.deepStrictEqual(t16.map(x => x.blue), model.blues) // 16 注覆盖全部蓝球，冷门优先
-for (const { red } of t16) assert(red.length === 6 && red.every((n, i) => n >= 1 && n <= 33 && (!i || n > red[i - 1])) && score(red, model) <= model.cut)
+for (const { red } of t16) assert(red.length === 6 && red.every((n, i) => n >= 1 && n <= 33 && (!i || n > red[i - 1])))
+
+// 1b. 双色球「两两交集 ≤1」：k ≤ 16 时每批任意两注红球最多共用 1 个号、蓝球不重复 → 至少中一注的概率 = 理论最大 P*(k)
+//     （精确值由 tools/exact/verify_js.py 全枚举验证）；红球冷门：先在最冷 5%，不够才逐级放宽
+{
+  const { cuts } = require('../miniprogram/ssq.js')
+  const cut = cuts(model)
+  assert(cut.length === 5 && cut[0] === model.cut && cut[1] <= cut[2] && cut[2] <= cut[3] && cut[4] === Infinity, '冷门线逐级放宽')
+  const overlap = (a, b) => a.filter(x => b.indexOf(x) >= 0).length
+  const lvl = [0, 0, 0, 0, 0]
+  let n = 0
+  for (let k = 1; k <= 16; k++) {
+    for (let r = 0; r < 40; r++) {
+      const ts = pick(k)
+      assert.strictEqual(ts.length, k)
+      assert.strictEqual(new Set(ts.map(t => t.blue)).size, k, '双色球蓝球不重复 k=' + k)
+      assert.strictEqual(new Set(ts.map(t => t.red.join())).size, k, '双色球红球组合不重复 k=' + k)
+      for (let i = 0; i < k; i++) for (let j = 0; j < i; j++) assert(overlap(ts[i].red, ts[j].red) <= 1, `双色球 k=${k} 两注共用 ≥2 个红球：${ts[i].red} / ${ts[j].red}`)
+      if (k === 10) ts.forEach(t => { n++; lvl[cut.findIndex(c => score(t.red, model) <= c)]++ })
+    }
+  }
+  assert(lvl[0] / n > 0.3 && (lvl[0] + lvl[1] + lvl[2]) / n > 0.6, '10 注里大部分仍在最冷 20%：' + lvl)
+  console.log('双色球 10 注冷门级别分布（≤5% / ≤10% / ≤20% / ≤40% / 其余）：', lvl.map(x => (x / n * 100).toFixed(1) + '%').join(' / '))
+  // P*(k) 公式本身：k=5 → 0.329347，k=10 → 0.643378，k=16 → 1
+  const pstar = k => (k >= 16 ? 1 : 1 - (16 - k) / 16 * (1 - k * 5428 / 1107568))
+  assert(Math.abs(pstar(5) - 0.329347) < 1e-6 && Math.abs(pstar(10) - 0.643378) < 1e-6 && pstar(16) === 1)
+  // 末位分布：k=10 时每注最大的红球（末位）是 32 / 33 的比例
+  const last = {}
+  let tk = 0
+  for (let r = 0; r < 500; r++) pick(10).forEach(t => { tk++; const x = t.red[5]; last[x] = (last[x] || 0) + 1 })
+  console.log('双色球 10 注末位：32 占 ' + ((last[32] || 0) / tk * 100).toFixed(1) + '%，33 占 ' + ((last[33] || 0) / tk * 100).toFixed(1) + '%')
+  // 纯随机 6 个号末位是 32/33 的概率 = 1 − C(31,6)/C(33,6) ≈ 33.5%；冷门号本身偏 32/33，所以会高一些，但不能扎堆（旧算法约 76%、main 约 85%）
+  assert(((last[32] || 0) + (last[33] || 0)) / tk < 0.7, '末位不能大多是 32/33')
+  // 速度
+  for (const k of [5, 10, 16]) {
+    const t0 = Date.now()
+    for (let r = 0; r < 50; r++) pick(k)
+    const ms = (Date.now() - t0) / 50
+    console.log(`双色球 pick(${k})：${ms.toFixed(2)} ms`)
+    assert(ms < 40, `双色球 pick(${k}) 太慢：${ms}ms`)
+  }
+}
 
 // 各彩种出码：号码格式、同批不重复
 for (const id of G.IDS) {
@@ -48,24 +89,50 @@ for (const id of G.IDS) {
   assert.strictEqual(G.prizeTable('dlt', { old: true, prizes: [] }).rows.length, 9, '旧规 9 级')
 }
 
-// 大乐透冷门 + 错开：每注都在人气最低 20% 里；同批后区组合不重复、号码尽量不扎堆
+// 大乐透：1–20 注用最优模板 + 随机换号。每注前区在最冷 30%；同批前区、后区组合不重复；
+// 换号保持结构：两两前区交集、后区对交集的分布和模板一模一样（→ 精确概率 = 模板 p，由 tools/exact/verify_js.py 全枚举验证）；每次出的不一样
 {
   const DLT = require('../miniprogram/dlt_model.js')
-  const sc = t => t.red.reduce((a, n) => a + DLT.front[+n - 1], 0)
-  let cold = 0, n = 0, worstF = 0, distinct = 0
-  for (let r = 0; r < 300; r++) {
-    const ts = G.GAMES.dlt.pick(5)
-    ts.forEach(t => { n++; cold += sc(t) <= DLT.cut })
-    const c = {}
-    ts.flatMap(t => t.red).forEach(x => { c[x] = (c[x] || 0) + 1 })
-    worstF = Math.max(worstF, ...Object.values(c)); distinct += Object.keys(c).length
-    assert.strictEqual(new Set(ts.flatMap(t => t.blue)).size, 10, '5 注后区 10 个号不重复')
-    assert(ts.every(t => t.red.length === 5 && new Set(t.red).size === 5 && t.red.every((x, i) => !i || +x > +t.red[i - 1])))
+  const TPL = require('../miniprogram/dlt_templates.js')
+  const sc = f => f.reduce((a, n) => a + DLT.front[+n - 1], 0)
+  const inter = (a, b) => a.filter(x => b.indexOf(x) >= 0).length
+  const sig = (fs, bs) => { const o = []; for (let i = 0; i < fs.length; i++) for (let j = 0; j < i; j++) o.push(inter(fs[i], fs[j]) + ':' + inter(bs[i], bs[j])); return o.sort().join() }
+  for (let k = 1; k <= 20; k++) {
+    const T = TPL.t[k]
+    assert(T && T.f.length === k && T.b.length === k && T.p > 0 && T.p < 1, '模板 k=' + k)
+    if (k > 1) assert(T.p > TPL.t[k - 1].p, '模板概率随 k 递增')
+    assert(T.f.every(f => sc(f) <= TPL.cut + 1e-9), '模板前区都在最冷 30% k=' + k)
+    const want = sig(T.f, T.b)
+    const seen = new Set()
+    for (let r = 0; r < 30; r++) {
+      const ts = G.GAMES.dlt.pick(k)
+      assert.strictEqual(ts.length, k)
+      assert(ts.every(t => t.red.length === 5 && t.blue.length === 2 && t.red.every((x, i) => /^\d\d$/.test(x) && +x >= 1 && +x <= 35 && (!i || +x > +t.red[i - 1])) && t.blue.every((x, i) => +x >= 1 && +x <= 12 && (!i || +x > +t.blue[i - 1]))), '大乐透格式')
+      assert.strictEqual(new Set(ts.map(t => t.red.join())).size, k, '大乐透前区组合不重复 k=' + k)
+      assert.strictEqual(new Set(ts.map(t => t.blue.join())).size, k, '大乐透后区组合不重复 k=' + k)
+      assert(ts.every(t => sc(t.red) <= TPL.cut + 1e-9), '大乐透前区最冷 30% k=' + k)
+      assert.strictEqual(sig(ts.map(t => t.red), ts.map(t => t.blue)), want, '换号后结构和模板一致 k=' + k)
+      seen.add(ts.map(t => t.red.join() + '+' + t.blue.join()).sort().join('|'))
+    }
+    assert(seen.size >= 28, `大乐透 k=${k} 每次出的要不一样：30 次里 ${seen.size} 种`)
   }
-  assert.strictEqual(cold, n, '每注都是冷门')
-  assert(worstF <= 3 && distinct / 300 > 21, `同批号码要错开：同号最多 ${worstF} 次，5 注平均 ${(distinct / 300).toFixed(1)} 个不同前区号`)
-  assert.strictEqual(new Set(G.GAMES.dlt.pick(16).map(t => t.blue.join())).size, 16, '16 注后区组合不重复')
-  // 冷门线确实是随机前区组合里最低的约 20%
+  console.log('大乐透模板精确概率 k=5/10/16/20：' + [5, 10, 16, 20].map(k => TPL.t[k].p.toFixed(6)).join(' / '))
+  // 21 注以上：结构随机（前区两两交集 ≤1 尽量满足、冷门 30%、组合不重复）
+  for (const k of [21, 30]) {
+    const ts = G.GAMES.dlt.pick(k)
+    assert.strictEqual(ts.length, k)
+    assert.strictEqual(new Set(ts.map(t => t.red.join())).size, k, '结构随机前区不重复')
+    assert.strictEqual(new Set(ts.map(t => t.blue.join())).size, k, '结构随机后区组合不重复')
+  }
+  assert.deepStrictEqual(G.GAMES.dlt.pick(0), [])
+  for (const k of [5, 10, 16, 20, 25]) {
+    const t0 = Date.now()
+    for (let r = 0; r < 50; r++) G.GAMES.dlt.pick(k)
+    const ms = (Date.now() - t0) / 50
+    console.log(`大乐透 pick(${k})：${ms.toFixed(2)} ms`)
+    assert(ms < 40, `大乐透 pick(${k}) 太慢：${ms}ms`)
+  }
+  // 条件出码仍用 dlt_model.js 的 20% 冷门线：确实是随机前区组合里最低的约 20%
   let below = 0
   for (let i = 0; i < 50000; i++) { const f = G.range(35, 1).sort(() => Math.random() - 0.5).slice(0, 5); below += f.reduce((a, x) => a + DLT.front[x - 1], 0) <= DLT.cut }
   assert(Math.abs(below / 50000 - DLT.share) < 0.01, '冷门线占比 ' + below / 50000)
@@ -78,7 +145,6 @@ for (const id of G.IDS) {
   for (let r = 0; r < 500; r++) {
     const ts = pick(16)
     assert.strictEqual(new Set(ts.map(t => t.red.join())).size, 16, '双色球 16 注红球组合不重复')
-    assert(ts.every(t => score(t.red, model) <= model.cut), '双色球每注仍是冷门')
     const c = {}
     pick(10).forEach(t => { tk++; with3233 += t.red.indexOf(32) >= 0 || t.red.indexOf(33) >= 0; t.red.forEach(x => { c[x] = (c[x] || 0) + 1 }) })
     ssqNum += Object.keys(c).length; ssqMax += Math.max(...Object.values(c))
@@ -88,7 +154,7 @@ for (const id of G.IDS) {
   for (let r = 0; r < 200; r++) {
     const ts = G.GAMES.dlt.pick(16)
     assert.strictEqual(new Set(ts.map(t => t.red.join())).size, 16, '大乐透 16 注前区组合不重复')
-    assert(ts.every(t => t.red.reduce((a, n) => a + DLT.front[+n - 1], 0) <= DLT.cut), '大乐透每注前区冷门')
+    assert(ts.every(t => t.red.reduce((a, n) => a + DLT.front[+n - 1], 0) <= require('../miniprogram/dlt_templates.js').cut + 1e-9), '大乐透每注前区冷门（最冷 30%）')
   }
   for (let r = 0; r < 300; r++) {
     const ts = G.GAMES.qxc.pick(16)
@@ -253,7 +319,9 @@ assert(ST.games.ssq.study && ST.games.ssq.coldMulti.length, 'ssq study')
     const g = G.GAMES.ssq
     const c = FL.normalize(g, { odd: 3 }).cond
     const ts = G.pickWith('ssq', 10, null, c)
-    assert(ts.length === 10 && ts.every(t => score(t.red.map(Number), model) <= model.cut), '有条件时仍挑冷门')
+    // 两两最多共用 1 个红球优先，其次冷门：冷门 5% 的组合扎堆在少数号上，10 注里通常 3–6 注在最冷 5%，其余是条件内随机
+    assert(ts.length === 10 && ts.filter(t => score(t.red.map(Number), model) <= model.cut).length >= 2, '有条件时仍优先冷门')
+    for (let i = 0; i < 10; i++) for (let j = 0; j < i; j++) assert(ts[i].red.filter(x => ts[j].red.indexOf(x) >= 0).length <= 1, '条件出码也两两最多共用 1 个红球')
     const hot = model.weights.map((w, i) => [w, i + 1]).sort((a, b) => a[0] - b[0]).slice(0, 18).map(x => G.pad(x[1])).join(' ') // 杀掉最冷的 18 个
     const c2 = FL.normalize(g, { killF: hot }).cond
     const ts2 = G.pickWith('ssq', 10, null, c2)
