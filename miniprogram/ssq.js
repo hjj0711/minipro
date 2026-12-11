@@ -28,40 +28,86 @@ function table(m) {
   return t
 }
 
-// 同一批里「错开」：冷门红球组合里 32、33 之类的号码人气分极低，纯随机抽冷门组合时一批 10 注几乎都带 32/33
-// （单注冷门组合里 32 占 64%、33 占 45%）。所以每注先抽 CAND 个冷门候选，挑和本批已出号码重叠最少的那个；
-// 每一注仍然 score <= cut（冷门），同批红球组合不重复。第一注没有可重叠的，就是纯冷门随机。
-const CAND = 64
-function pick(k, m = M, cand = CAND) {
+// 同一批：蓝球按冷门顺序不重复；红球组合两两最多共用 1 个号（「两两交集 ≤1」）。
+// 精确枚举证明（tools/exact/）：蓝球不同 + 红球两两交集 ≤1 时，k 注（k ≤ 16）「至少中一注」的概率达到理论最大值
+//   P*(k) = 1 − (16−k)/16 · (1 − k·5428/1107568)，再好的选法也不可能更高；k ≥ 16 蓝球全覆盖必中末等奖。
+// 这不改变单注中奖概率，也不改变期望（期望对任何选法都一样），只是让同一批的注不扎堆、少「一起不中」。
+// 红球优先在最冷门 5% 里抽，冷门池凑不出满足条件的组合时依次放宽到 10%、20%、40%、全部组合；
+// 满足条件的候选里挑和本批已出号码重叠最少的（号码错开，避免末位总是 32/33）。每级抽样次数有上限，绝不死循环。
+const SHARES = [0.05, 0.1, 0.2, 0.4] // 冷门线逐级放宽
+const CAND = 12 // 每注攒几个合格候选再挑最错开的
+const BUDGET = 1500 // 每一级、每注最多抽几次
+const cutsCache = new WeakMap()
+function cuts(m) { // 各级冷门线：model 自带 5% 线；10%、20% 线抽样估出（每个模型只算一次）
+  let c = cutsCache.get(m)
+  if (!c) {
+    const vals = sortedScores(m.prevRed, m, 60000)
+    c = SHARES.map((s, i) => (i === 0 ? m.cut : Math.max(m.cut, vals[Math.floor(vals.length * s)]))).concat([Infinity])
+    cutsCache.set(m, c)
+  }
+  return c
+}
+function pick(k, m = M) {
   const t = table(m)
+  const cut = cuts(m)
   const box = new Int8Array(33)
   const out = []
   const used = new Int16Array(34) // 本批每个号码已出现的次数
   const seen = new Set()
-  const draw = () => { // 均匀抽 6 个红球，是冷门就返回升序数组，否则 null（不建数组，抽样快）
+  const cover = new Uint8Array(34 * 34) // cover[x*34+y] = 1：号码对 (x, y) 已在本批某注里
+  let lv = 0 // 当前冷门级别（只放宽不收紧）
+  let stuck = false
+  // 随机构造一注：洗牌顺序逐个试号，和已选号组成「已被占用的号码对」就跳过 → 新注和本批每注最多共用 1 个号。
+  // 本批为空时就是均匀随机 6 个号。凑不满 6 个或分数 > c 返回 null
+  const draw = c => {
     for (let i = 0; i < 33; i++) box[i] = i + 1
+    let n = 0
     let sc = 0
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 33 && n < 6; i++) {
       const j = i + Math.floor(Math.random() * (33 - i))
       const x = box[j]; box[j] = box[i]; box[i] = x
+      let ok = true
+      for (let q = 0; q < n; q++) if (cover[box[q] * 34 + x]) { ok = false; break }
+      if (!ok) continue
+      box[i] = box[n]; box[n] = x; n++
       sc += t[x]
     }
-    return sc <= m.cut ? Array.prototype.slice.call(box, 0, 6).sort((a, b) => a - b) : null
+    return n === 6 && sc <= c ? Array.prototype.slice.call(box, 0, 6).sort((a, b) => a - b) : null
+  }
+  const clash = red => { // 和本批几对号码冲突（兜底用）
+    let bad = 0
+    for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) bad += cover[red[i] * 34 + red[j]]
+    return bad
   }
   while (out.length < k) {
     let best = null
     let bestKey = Infinity
-    for (let tries = 0, n = 0; tries < 200000 && n < cand; tries++) {
-      const red = draw()
-      if (!red || seen.has(red.join())) continue
-      n++
-      let key = 0
-      for (let i = 0; i < 6; i++) key += used[red[i]]
-      if (key < bestKey) { best = red; bestKey = key; if (!key) break }
+    while (!best && !stuck && lv < cut.length) {
+      for (let tries = 0, n = 0; tries < BUDGET && n < CAND; tries++) {
+        const red = draw(cut[lv])
+        if (!red || seen.has(red.join()) || clash(red)) continue
+        n++
+        let key = 0
+        for (let i = 0; i < 6; i++) key += used[red[i]]
+        if (key < bestKey) { best = red; bestKey = key }
+      }
+      if (!best) lv++
     }
-    while (!best) { const red = draw(); if (red && !seen.has(red.join())) best = red } // 冷门线极端严格时兜底：抽到为止
+    if (!best) { // 兜底（k > 16 才会到这里）：全部组合里挑冲突最少的，组合仍不重复；之后的注直接走兜底
+      stuck = true
+      let bad = Infinity
+      for (let tries = 0; tries < 500 || !best; tries++) {
+        const red = draw(Infinity) || sample(6) // 凑不出无冲突的就纯随机，按冲突数挑
+        if (seen.has(red.join())) continue
+        const b = clash(red)
+        if (b < bad) { best = red; bad = b; if (!b) break }
+      }
+    }
     seen.add(best.join())
-    best.forEach(n => { used[n]++ })
+    for (let i = 0; i < 6; i++) {
+      used[best[i]]++
+      for (let j = 0; j < 6; j++) cover[best[i] * 34 + best[j]] = 1
+    }
     out.push({ red: best, blue: m.blues[out.length % 16] })
   }
   return out
@@ -82,17 +128,9 @@ function pickMulti(R, B, m = M, opt = {}) { // opt.sample：自定义抽法（�
   return { red: best.red, blue: m.blues.slice(0, B) }
 }
 
-// 拉到比 model.js 更新的开奖时，用最新一期重算"与上期重号"项和冷门线。
-// 冷门线是抽样估出来的：10 万个样本，落在线下的比例误差约 ±0.07%（2 万个时约 ±0.15%，偶尔偏到 5.4%）。
-// 同一个上期号码只算一次，出码时不重复算
-const live = {}
-function withPrev(prevRed, m = M) {
-  if (String(prevRed) === String(m.prevRed)) return m
-  const key = String(prevRed)
-  if (live[key] && live[key].base === m) return live[key].model
-  const lm = Object.assign({}, m, { prevRed })
-  // 和 score(sample6(), lm) 同一个分布，只是不新建数组、用数值数组排序（快十倍，手机上也不卡）
-  const N = 100000
+// 随机 6 红球的人气分（含与上期重号项）抽 N 个、升序；用来定冷门线。
+// 和 score(sample6(), m) 同一个分布，只是不新建数组、用数值数组排序（快十倍，手机上也不卡）
+function sortedScores(prevRed, m, N) {
   const vals = new Float64Array(N)
   const box = new Int8Array(33)
   const prev = new Set(prevRed)
@@ -102,14 +140,28 @@ function withPrev(prevRed, m = M) {
     for (let i = 0; i < 6; i++) {
       const j = i + Math.floor(Math.random() * (33 - i))
       const x = box[j]; box[j] = box[i]; box[i] = x
-      sc += lm.weights[x - 1] + (prev.has(x) ? lm.repeat : 0)
+      sc += m.weights[x - 1] + (prev.has(x) ? m.repeat : 0)
     }
     vals[t] = sc
   }
-  vals.sort()
+  return vals.sort()
+}
+
+// 拉到比 model.js 更新的开奖时，用最新一期重算"与上期重号"项和冷门线。
+// 冷门线是抽样估出来的：10 万个样本，落在线下的比例误差约 ±0.07%（2 万个时约 ±0.15%，偶尔偏到 5.4%）。
+// 同一个上期号码只算一次，出码时不重复算
+const live = {}
+function withPrev(prevRed, m = M) {
+  if (String(prevRed) === String(m.prevRed)) return m
+  const key = String(prevRed)
+  if (live[key] && live[key].base === m) return live[key].model
+  const lm = Object.assign({}, m, { prevRed })
+  const vals = sortedScores(prevRed, lm, 100000)
+  const N = vals.length
   lm.cut = vals[Math.floor(N * m.share)]
+  cutsCache.set(lm, SHARES.map(sh => Math.max(lm.cut, vals[Math.floor(N * sh)])).concat([Infinity]))
   live[key] = { base: m, model: lm }
   return lm
 }
 
-module.exports = { pick, pickMulti, score, sample, sample6, withPrev, model: M }
+module.exports = { pick, cuts, sortedScores, pickMulti, score, sample, sample6, withPrev, model: M }
