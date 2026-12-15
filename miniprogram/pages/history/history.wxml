@@ -1,5 +1,9 @@
 <import src="/pages/common/nums.wxml" />
 <view class="page theme-{{id}}">
+  <view class="list-head" wx:if="{{status === 'ok'}}">
+    <text class="card-title">最近 {{list.length}} 期</text>
+    <text class="muted">按期号倒序 · 下拉刷新</text>
+  </view>
   <view class="card list">
     <block wx:if="{{status === 'loading'}}">
       <view class="row" wx:for="{{[0, 1, 2, 3, 4, 5, 6, 7]}}" wx:key="*this">
@@ -9,12 +13,13 @@
     </block>
 
     <view wx:elif="{{status === 'error'}}" class="state">
-      <text class="muted">网络异常，开奖数据获取失败</text>
-      <button class="btn-plain" hover-class="pressed" bindtap="onRetry">点击重试</button>
+      <text class="card-title">暂时无法获取开奖数据</text>
+      <text class="muted">请检查网络连接后重试</text>
+      <button class="btn-plain highlight" hover-class="pressed" bindtap="onRetry">重新加载</button>
     </view>
 
     <block wx:else>
-      <view class="row" wx:for="{{list}}" wx:key="issue">
+      <view class="row {{index === 0 ? 'recent' : ''}}" wx:for="{{list}}" wx:key="issue">
         <view class="meta">
           <text class="issue">{{item.issue}}</text>
           <text class="muted">{{item.day}}</text>
@@ -24,8 +29,5 @@
     </block>
   </view>
 
-  <view class="muted end" wx:if="{{status === 'ok'}}">
-    <view>已显示最近 {{list.length}} 期 · 下拉刷新</view>
-    <view>数据来自中国福彩网、中国体彩网公告</view>
-  </view>
+  <view class="muted end" wx:if="{{status === 'ok'}}">开奖信息以{{id === 'ssq' ? '中国福彩网' : '中国体彩网'}}公告为准</view>
 </view>

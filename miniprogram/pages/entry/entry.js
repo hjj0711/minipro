@@ -36,7 +36,13 @@ Page({
     })
   },
 
-  onIssue(e) { this.setData({ issue: e.detail.value }) },
+  onIssue(e) {
+    const issue = e.detail.value
+    if (this.data.id !== 'qxc') return this.setData({ issue })
+    const g = GAMES.qxc
+    const max = g.backMax(issue.length === g.issueLen ? issue : '')
+    this.setData({ issue, 'g.backMax': max }, () => this.preview())
+  },
   onDigits(e) { this.setData({ digitsText: e.detail.value }, () => this.preview()) },
   onBack(e) { this.setData({ backText: e.detail.value }, () => this.preview()) },
 
@@ -109,6 +115,12 @@ Page({
     const t = this.current()
     const list = t ? this.data.list.concat(t) : this.data.list // 选好了但忘了点「加入」，也算上
     if (!new RegExp(`^\\d{${g.issueLen}}$`).test(issue)) return toast(`期号是 ${g.issueLen} 位数字`)
+    if (id === 'qxc') {
+      const max = g.backMax(issue)
+      // 加入列表后仍可改期号，同时检查编辑中的票，不能静默漏记。
+      if (list.some(x => x.blue.some(n => +n > max))) return toast('本期末位只能选 0–' + max)
+      if (!t && (this.data.digitsText.trim() || this.data.backText.trim())) return toast(this.hint())
+    }
     if (!list.length) return toast(this.hint())
     const n = list.reduce((sum, x) => sum + bets(id, x), 0)
     wx.showModal({

@@ -1,1 +1,8 @@
-{"disableScroll": true}
+{
+  "disableScroll": true,
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "大乐透",
+  "navigationBarTextStyle": "white",
+  "navigationBarBackgroundColor": "#A95214",
+  "backgroundColorTop": "#A95214"
+}

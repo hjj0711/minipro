@@ -1,1 +1,8 @@
-{"disableScroll": true}
+{
+  "disableScroll": true,
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "双色球",
+  "navigationBarTextStyle": "white",
+  "navigationBarBackgroundColor": "#C23046",
+  "backgroundColorTop": "#C23046"
+}

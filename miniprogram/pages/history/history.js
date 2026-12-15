@@ -10,7 +10,6 @@ Page({
     this.id = q.game || 'ssq'
     const g = GAMES[this.id]
     wx.setNavigationBarTitle({ title: g.name + ' · 往期开奖' })
-    wx.setNavigationBarColor({ frontColor: g.theme.nav[0], backgroundColor: g.theme.nav[1] })
     this.setData({ id: this.id, kind: g.kind, skel: range(g.front + g.back, 0) })
     const c = draws.cached(this.id)
     if (c) this.setData({ status: 'ok', list: rows(this.id, c.list) })

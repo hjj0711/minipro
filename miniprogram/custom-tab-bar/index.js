@@ -5,14 +5,14 @@ const { GAMES, IDS } = require('../games.js')
 
 Component({
   data: {
-    selected: 0,
+    selected: 0, dialogOpen: false,
     list: IDS.map(id => ({ path: `/pages/${id}/${id}`, text: GAMES[id].name, icon: id, color: GAMES[id].theme.accent }))
-      .concat({ path: '/pages/mine/mine', text: '我的', icon: 'mine', color: '#6B5E4B' }),
+      .concat({ path: '/pages/mine/mine', text: '我的', icon: 'mine', color: '#33384B' }),
   },
   methods: {
     onTap(e) {
       const i = e.currentTarget.dataset.i
-      if (i !== this.data.selected) wx.switchTab({ url: this.data.list[i].path })
+      if (!this.data.dialogOpen && i !== this.data.selected) wx.switchTab({ url: this.data.list[i].path })
     },
   },
 })

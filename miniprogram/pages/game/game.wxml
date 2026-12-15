@@ -2,32 +2,50 @@
 <!-- 页面本身不滚动（tab 页 json 里 disableScroll）：内容放在 scroll-view 里，下拉刷新也由它做，
      这样自定义底栏不会被下拉拖着走；底部留出底栏高度（.tabpage） -->
 <import src="/pages/common/nums.wxml" />
-<view class="root theme-{{g.id}}">
-  <scroll-view class="scroller" scroll-y="{{true}}" scroll-into-view="{{scrollInto}}" scroll-with-animation="{{true}}"
-    refresher-enabled="{{true}}" refresher-triggered="{{refreshing}}" refresher-background="{{g.paper}}" bindrefresherrefresh="onPullDownRefresh">
+<view class="root theme-{{g.id}}" style="--nav-bottom:{{nav ? nav.bottom : 88}}px; --sky:{{g.sky}}">
+  <view class="masthead {{raised ? 'raised' : ''}}" wx:if="{{nav}}" aria-hidden="{{!!dialog}}">
+    <view class="nav-glass" />
+    <view class="masthead-row" style="top:{{nav.top}}px; height:{{nav.height}}px; right:{{nav.right}}px">
+      <text class="game-name">{{g.name}}</text>
+      <view class="title-divider" />
+      <text class="caption">{{refreshing ? '正在更新' : g.caption}}</text>
+    </view>
+  </view>
+  <scroll-view class="scroller" scroll-y="{{!dialog}}" bindscroll="onScroll" scroll-into-view="{{scrollInto}}" scroll-with-animation="{{true}}" aria-hidden="{{!!dialog}}"
+    refresher-enabled="{{!dialog}}" refresher-triggered="{{refreshing}}" refresher-default-style="none" refresher-background="{{g.sky}}" bindrefresherrefresh="onPullDownRefresh">
   <view class="page tabpage">
   <view class="hero">
-    <image class="hero-art" src="/images/{{g.id}}.png" mode="aspectFit" aria-hidden="true" />
+    <image class="landscape" src="/images/banner-{{g.id}}.jpg" mode="aspectFill" aria-hidden="true" />
+    <view class="scrim" aria-hidden="true" />
+    <image wx:if="{{g.id === 'qxc'}}" class="dipper" src="/images/qxc.png" mode="aspectFit" aria-hidden="true" />
     <view class="hero-body">
-      <view class="hero-top"><text class="seal">{{g.seal}}</text><text class="hero-label">{{g.name}} · 下期开奖</text></view>
-      <text class="hero-issue">第 {{next.issue}} 期</text>
-      <text class="hero-time">{{next.text}} · <text class="hero-left">还有 {{next.left}}</text></text>
+      <view class="hero-issue"><view class="clock" aria-hidden="true" />距第 {{next.issue}} 期开奖</view>
+      <view class="countdown">
+        <block wx:for="{{next.countdown}}" wx:key="unit">
+          <text>{{item.value}}</text><text class="time-unit">{{item.unit}}</text>
+        </block>
+        <text wx:if="{{next && !next.countdown.length}}" class="time-soon">不足 1 分钟</text>
+      </view>
+      <view class="hero-time">{{next.text}}</view>
       <view class="hero-pool" wx:if="{{pool}}">
         <text class="pool-label">奖池</text><text class="pool-num">{{pool.text}}</text>
         <text class="pool-tag" wx:if="{{pool.tag}}">{{pool.tag}}</text>
       </view>
-      <view class="qian" hover-class="pressed" bindtap="onSign" aria-role="button" aria-label="再求一签">
-        <text class="qian-tag">签</text><text>{{sign}}</text>
+      <view class="hero-pool" wx:elif="{{g.id === 'plw' && prize}}">
+        <text class="pool-label">单注奖金</text><text class="pool-num">{{prize.rows[0].money}}</text>
       </view>
+    </view>
+    <view class="qian" hover-class="pressed" bindtap="onSign" aria-role="button" aria-label="{{sign}} 点按换签">
+      <text class="seal">{{g.seal}}签</text><text class="qian-text">{{sign}}</text><view class="refresh" aria-hidden="true" />
     </view>
   </view>
 
-  <view class="card">
+  <view class="card latest">
     <view class="card-head">
       <view class="head-left"><text class="card-title">上期开奖</text><text class="muted head-sub" wx:if="{{latest}}">{{latest.issue}} · {{latest.day}}</text></view>
       <view class="head-links">
-        <text class="more" wx:if="{{latest}}" hover-class="pressed" bindtap="onPrize">奖金 ›</text>
-        <navigator class="more" url="/pages/history/history?game={{g.id}}" hover-class="pressed">往期 ›</navigator>
+        <view class="more" wx:if="{{latest}}" hover-class="pressed" bindtap="onPrize" aria-role="button">奖金</view>
+        <navigator class="more" url="/pages/history/history?game={{g.id}}" hover-class="pressed">往期<view class="chevron" /></navigator>
       </view>
     </view>
     <view wx:if="{{status === 'loading'}}" class="nums {{g.kind}}">
@@ -41,24 +59,31 @@
     <view class="muted tip" wx:if="{{latest && next.missed > 0}}">最新一期已开奖，数据稍后更新</view>
   </view>
 
-  <view class="card">
+  <view class="card picker">
     <view class="pick-top">
-      <view class="algo-btn" bindtap="onAlgo" aria-role="button" aria-label="查看算法和实测数据">
-        <text class="card-title">{{g.algo}}</text>
-        <image class="algo-spin" src="/icons/algo.png" aria-hidden="true" />
+      <view class="algo-btn" hover-class="pressed" bindtap="onAlgo" aria-role="button" aria-label="查看{{strategy.name}}的算法和实测数据">
+        <text class="card-title">{{strategies.length ? '选号策略' : g.algo}}</text>
+        <text class="info-icon" aria-hidden="true">?</text>
       </view>
-      <!-- 单式/复式：按内容宽度的胶囊开关，彩色滑块弹着滑过去 -->
-      <view class="mode" aria-role="tablist">
-        <view class="mode-thumb {{mode}}" />
-        <text class="mode-item single {{mode === 'single' ? 'on' : ''}}" data-mode="single" bindtap="onMode" aria-role="tab" aria-selected="{{mode === 'single'}}">单式·多注</text>
-        <text class="mode-item multi {{mode === 'multi' ? 'on' : ''}}" data-mode="multi" bindtap="onMode" aria-role="tab" aria-selected="{{mode === 'multi'}}">复式</text>
+      <view class="seg mode" aria-role="tablist">
+        <text class="seg-item {{mode === 'single' ? 'on' : ''}}" data-mode="single" bindtap="onMode" aria-role="tab" aria-selected="{{mode === 'single'}}">单式</text>
+        <text class="seg-item {{mode === 'multi' ? 'on' : ''}}" data-mode="multi" bindtap="onMode" aria-role="tab" aria-selected="{{mode === 'multi'}}">复式</text>
       </view>
     </view>
 
+    <block wx:if="{{strategies.length}}">
+      <view class="strategies" aria-role="tablist">
+        <text wx:for="{{strategies}}" wx:key="key" class="strategy {{strategy.key === item.key ? 'selected' : ''}}"
+          aria-role="tab" aria-selected="{{strategy.key === item.key}}" data-key="{{item.key}}" bindtap="onStrategy">{{item.name}}</text>
+      </view>
+      <text class="how">{{mode === 'multi' && strategy.key !== 'cold' ? '复式只切换查看的奖级。同一规格换号，覆盖概率不变。' : strategy.hint}}</text>
+    </block>
+    <text class="how" wx:else>每位随机选数，同批号码不重复。</text>
+
     <!-- 出码条件：开关 + 面板（胆码、杀号、奇偶、大小、和值、跨度、连号） -->
     <view class="cond-row">
-      <text class="cond-title">出码条件</text>
-      <text class="muted cond-sum">{{condSum}}</text>
+      <text class="cond-title">选号条件</text>
+      <text class="muted cond-sum">{{condOn ? condSum : (copt.isBall ? '胆码、杀号' : '必含、排除') + (mode === 'single' ? '、奇偶等' : '')}}</text>
       <switch class="cond-switch" checked="{{condOn}}" color="{{g.accent}}" bindchange="onCondSwitch" aria-label="出码条件开关" />
     </view>
     <view class="cond" wx:if="{{condOn}}">
@@ -110,20 +135,22 @@
       </block>
       <text class="cond-msg {{cinfo.ok ? '' : 'bad'}}">{{cinfo.msg}}</text>
       <view class="cond-foot">
-        <text class="muted">条件只缩小选号范围，不改变中奖概率</text>
+        <text class="muted">条件不改变单注中奖概率，可能影响整批覆盖</text>
         <text class="more" hover-class="pressed" bindtap="onCondClear">清空</text>
       </view>
     </view>
 
-    <view class="pane" wx:if="{{mode === 'single'}}">
-      <view class="count-row"><text class="count-num">{{count}} 注</text><text class="muted"> · ¥{{count * 2}}</text></view>
-      <slider class="pick-slider" min="1" max="16" value="{{count}}" activeColor="{{g.accent}}" block-size="24" bindchanging="onCount" bindchange="onCount" />
-      <button class="btn-primary" hover-class="pressed" bindtap="onPick">掐指一算 · 为第 {{next.issue}} 期出 {{count}} 注</button>
+    <view class="count-row" wx:if="{{mode === 'single'}}">
+      <text class="count-num">{{count}} 注</text>
+      <slider class="pick-slider" min="1" max="16" value="{{count}}" activeColor="{{g.accent}}" backgroundColor="#E6E7EB" block-size="20" bindchanging="onCount" bindchange="onCount" aria-label="单式注数，1 到 16 注" />
+      <text class="count-cost">¥{{count * 2}}</text>
     </view>
 
-    <view class="pane" wx:else>
+    <view wx:else>
       <view class="presets">
-        <text class="preset {{mf === p.f && mb === p.b && mp === p.p ? 'on' : ''}} {{p.off ? 'off' : ''}}" wx:for="{{presets}}" wx:for-item="p" wx:key="label" data-f="{{p.f}}" data-b="{{p.b}}" data-p="{{p.p}}" data-off="{{p.off}}" bindtap="onPreset">{{p.label}} ¥{{p.cost}}</text>
+        <view class="preset {{mf === p.f && mb === p.b && mp === p.p ? 'on' : ''}} {{p.off ? 'off' : ''}}" wx:for="{{presets}}" wx:for-item="p" wx:key="label" data-f="{{p.f}}" data-b="{{p.b}}" data-p="{{p.p}}" data-off="{{p.off}}" bindtap="onPreset" aria-role="button">
+          <text>{{p.label}}</text><text class="preset-cost">¥{{p.cost}}</text>
+        </view>
       </view>
 
       <view class="step-row" wx:if="{{m.positions}}">
@@ -133,7 +160,7 @@
           <text class="step-val">{{mp}}</text>
           <text class="step-btn {{mp >= m.positions[1] ? 'dis' : ''}}" data-k="mp" data-d="{{1}}" bindtap="onStep" aria-role="button" aria-label="增加">+</text>
         </view>
-        <text class="muted step-range">几位多选</text>
+        <text class="muted step-range">{{m.positions[0]}}–{{m.positions[1]}} 位</text>
       </view>
       <view class="step-row {{m.positions && !mp ? 'off' : ''}}">
         <text class="step-label">{{m.labels[0]}}</text>
@@ -142,7 +169,7 @@
           <text class="step-val">{{mf}}</text>
           <text class="step-btn {{mf >= lim.front[1] ? 'dis' : ''}}" data-k="mf" data-d="{{1}}" bindtap="onStep" aria-role="button" aria-label="增加">+</text>
         </view>
-        <text class="muted step-range">{{m.positions ? '多选的位' : ''}}{{lim.front[0]}}–{{lim.front[1]}} 个</text>
+        <text class="muted step-range">{{lim.front[0]}}–{{lim.front[1]}} 个</text>
       </view>
       <view class="step-row" wx:if="{{m.hasBack}}">
         <text class="step-label">{{m.labels[1]}}</text>
@@ -154,18 +181,26 @@
         <text class="muted step-range">{{lim.back[0]}}–{{lim.back[1]}} 个</text>
       </view>
 
-      <text class="how {{mi.cost > 500 ? 'warn' : ''}}">{{mi.how}}{{mi.cost > 500 ? ' · 金额较大，量力而行' : ''}}</text>
-
-      <button class="btn-primary" hover-class="pressed" bindtap="onPick">掐指一算 · 出 {{mi.label}}（¥{{mi.cost}}）</button>
+      <view class="summary">
+        <text class="cond-title">共 {{mi.bets}} 注</text><text class="count-cost">¥{{mi.cost}}</text>
+        <text class="how {{mi.cost > 500 ? 'warn' : ''}}">{{mi.how}}{{mi.cost > 500 ? ' · 金额较大，量力而行' : ''}}</text>
+      </view>
     </view>
+    <button class="btn-primary" hover-class="pressed" bindtap="onPick">为第 {{next.issue}} 期生成{{mode === 'single' ? ' ' + count + ' 注' : mi.bets > 1 ? '复式号码' : ' 1 注'}}</button>
   </view>
 
-  <view class="card" id="result" wx:if="{{saved}}">
+  <!-- scroll-into-view 对齐到顶栏上方的占位，结果卡标题不被遮住。 -->
+  <view wx:if="{{saved}}" class="result-anchor" id="result" aria-hidden="true" />
+  <view class="card" wx:if="{{saved}}">
     <view class="card-head result-head">
-      <text class="card-title">第 {{saved.issue}} 期 · {{saved.label || saved.bets + ' 注'}}</text>
+      <text class="card-title">第 {{saved.issue}} 期</text>
       <text class="cost-num">¥{{saved.bets * 2}}</text>
     </view>
-    <text class="muted result-sub">{{saved.bets}} 注 × 2 元 · {{saved.at}} 出</text>
+    <text class="muted result-sub">{{saved.label || '单式'}} · {{saved.bets}} 注 × 2 元{{saved.strategy ? ' · ' + saved.strategy : ''}} · {{saved.at}}</text>
+    <view class="coverage" wx:if="{{saved.coverage}}">
+      <text class="coverage-rate">{{saved.coverage.text}}</text>
+      <text class="muted">{{saved.coverage.detail}}</text>
+    </view>
     <text class="sign" wx:if="{{saved.sign}}">批注：{{saved.sign}}</text>
     <view class="ticket" wx:for="{{shown}}" wx:key="index" wx:for-item="t">
       <text class="idx" wx:if="{{!saved.label}}">{{index + 1}}</text>
@@ -173,7 +208,7 @@
     </view>
     <view class="btn-row">
       <button class="btn-plain" hover-class="pressed" bindtap="onCopy">复制全部</button>
-      <button class="btn-plain gold" hover-class="pressed" disabled="{{saved.bought}}" bindtap="onBuy">{{saved.bought ? '已记入「我的」' : '我买了 · ¥' + saved.bets * 2}}</button>
+      <button class="btn-plain highlight" hover-class="pressed" disabled="{{saved.bought}}" bindtap="onBuy">{{saved.bought ? '已记入账本' : '我买了，记一笔'}}</button>
     </view>
   </view>
 
@@ -182,36 +217,49 @@
   </view>
   </scroll-view>
 
-  <!-- 上期各奖级奖金：居中弹窗 -->
-  <view class="sheet-mask" wx:if="{{prizeSheet}}" catchtap="onPrizeClose" catchtouchmove="noop">
-    <view class="sheet" catchtap="noop">
-      <view class="sheet-head"><text class="card-title">第 {{latest.issue}} 期 · 各奖级奖金</text></view>
-      <view class="pt-row pt-head">
-        <text class="pt-name">奖级</text><text class="pt-cond">中奖条件（{{prize.zones}}）</text><text class="pt-money">单注奖金</text><text class="pt-count">注数</text>
+  <!-- 遮罩与正文是兄弟节点，拦截遮罩手势不影响内层滚动。 -->
+  <view class="overlay" wx:if="{{dialog}}">
+    <view class="backdrop" catchtap="closeDialog" catchtouchmove="noop" aria-hidden="true" />
+    <view class="sheet" aria-role="dialog" aria-label="{{dialog === 'prize' ? '奖金明细' : info.title + '策略说明'}}">
+      <view class="sheet-head" catchtouchmove="noop">
+        <view class="sheet-title">
+          <text class="eyebrow">{{dialog === 'prize' ? '第 ' + latest.issue + ' 期' : g.name + ' · 策略说明'}}</text>
+          <text class="sheet-name">{{dialog === 'prize' ? '奖金明细' : info.title}}</text>
+        </view>
+        <view class="close" hover-class="pressed" bindtap="closeDialog" aria-role="button" aria-label="关闭"><view class="cross" /></view>
       </view>
-      <view class="pt-row" wx:for="{{prize.rows}}" wx:key="level">
-        <text class="pt-name">{{item.name}}</text>
-        <text class="pt-cond">{{item.cond}}</text>
-        <text class="pt-money {{item.floating ? 'float' : ''}}">{{item.money}}</text>
-        <text class="pt-count">{{item.count}}</text>
+      <scroll-view class="sheet-body" scroll-y="{{true}}">
+        <view class="sheet-content" wx:if="{{dialog === 'prize'}}">
+          <view class="pt-head muted">
+            <text>奖级 / {{prize.zones}}</text><text>单注奖金 / 中奖注数</text>
+          </view>
+          <view class="pt-row" wx:for="{{prize.rows}}" wx:key="level">
+            <view class="pt-level">
+              <text class="pt-name">{{item.name}}</text>
+              <text class="muted">{{item.cond}}</text>
+            </view>
+            <view class="pt-detail">
+              <text class="pt-money">{{item.money}}</text>
+              <text class="muted">{{item.count}}{{item.count === '—' ? '' : ' 注'}}</text>
+            </view>
+          </view>
+          <text class="muted sheet-foot">基本投注，税前金额。优先显示当期公告，缺失的固定奖按规则估算。{{pool ? '开奖后奖池 ' + pool.text + '。' : ''}}结果以官方公告为准。</text>
+        </view>
+        <view class="sheet-content" wx:else>
+          <view class="sheet-li" wx:for="{{info.how}}" wx:key="*this">
+            <text class="ordinal">{{index + 1}}</text><text>{{item}}</text>
+          </view>
+          <text class="sheet-effect">{{info.effect}}</text>
+          <view class="stat-row" wx:for="{{info.rows}}" wx:key="k">
+            <text class="stat-key">{{item.k}}</text>
+            <view class="stat-result"><text class="stat-v">{{item.v}}</text><text class="muted" wx:if="{{item.ref}}">{{item.ref}}</text></view>
+          </view>
+          <text class="muted sheet-foot">{{info.foot}}</text>
+        </view>
+      </scroll-view>
+      <view class="sheet-actions" catchtouchmove="noop">
+        <button class="btn-primary" hover-class="pressed" bindtap="closeDialog">知道了</button>
       </view>
-      <text class="muted sheet-foot">{{prize.published ? '单注奖金、注数为当期官方公告（基本投注、税前）。' : '当期奖金表还没公布：固定奖按规则金额，一二等奖是浮动奖。'}}{{pool ? '开奖后奖池 ' + pool.text + '。' : ''}}结果以官方公告为准。</text>
-      <button class="btn-primary" hover-class="pressed" bindtap="onPrizeClose">知道了</button>
-    </view>
-  </view>
-
-  <!-- 算法说明：居中弹窗（点遮罩或「知道了」关闭） -->
-  <view class="sheet-mask" wx:if="{{sheet}}" catchtap="onAlgoClose" catchtouchmove="noop">
-    <view class="sheet" catchtap="noop">
-      <view class="sheet-head">
-        <image class="sheet-ico" src="/icons/algo.png" aria-hidden="true" />
-        <text class="card-title">{{info.title}} · 怎么算的</text>
-      </view>
-      <view class="sheet-li" wx:for="{{info.how}}" wx:key="*this"><text class="dot">·</text><text>{{item}}</text></view>
-      <text class="sheet-effect">{{info.effect}}</text>
-      <view class="stat-row" wx:for="{{info.rows}}" wx:key="k"><text class="muted">{{item.k}}</text><text class="stat-v">{{item.v}}</text></view>
-      <text class="muted sheet-foot">{{info.foot}}</text>
-      <button class="btn-primary" hover-class="pressed" bindtap="onAlgoClose">知道了</button>
     </view>
   </view>
 </view>

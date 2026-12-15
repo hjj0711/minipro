@@ -1,1 +1,8 @@
-{"disableScroll": true}
+{
+  "disableScroll": true,
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "七星彩",
+  "navigationBarTextStyle": "white",
+  "navigationBarBackgroundColor": "#4A51AC",
+  "backgroundColorTop": "#4A51AC"
+}

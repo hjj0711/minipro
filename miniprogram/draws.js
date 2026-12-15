@@ -49,11 +49,17 @@ function nextInfo(id, latest, server, now = Date.now()) {
   return { issue: server.issue, at: server.at, missed, text: when(server.at) }
 }
 
-function left(at, now = Date.now()) {
+function leftParts(at, now = Date.now()) {
   const m = Math.max(0, Math.floor((at - now) / 60e3))
   const d = Math.floor(m / 1440)
   const h = Math.floor((m % 1440) / 60)
-  return d ? `${d} 天 ${h} 小时` : h ? `${h} 小时 ${m % 60} 分` : `${m} 分钟`
+  if (d) return [{ value: d, unit: '天' }, { value: h, unit: '小时' }]
+  if (h) return [{ value: h, unit: '小时' }, { value: m % 60, unit: '分' }]
+  return m ? [{ value: m, unit: '分钟' }] : []
+}
+
+function left(at, now) {
+  return leftParts(at, now).map(p => `${p.value} ${p.unit}`).join(' ') || '0 分钟'
 }
 
 function req(url, body) { // 返回整个响应体；4xx/5xx（含 429 限流、422、503）都当失败，页面退回缓存或本地算
@@ -147,4 +153,4 @@ function load(id, force) {
   })
 }
 
-module.exports = { load, cached, latest, cachedLatest, next, cachedNext, nextInfo, byIssues, check, upcoming, left }
+module.exports = { load, cached, latest, cachedLatest, next, cachedNext, nextInfo, byIssues, check, upcoming, left, leftParts }

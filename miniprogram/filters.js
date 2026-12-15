@@ -184,7 +184,12 @@ function check(g, c, mode, sizes) {
     if (g.kind === 'balls') {
       if (c.dan.length > f) return fail(`胆码有 ${c.dan.length} 个，比复式选的 ${f} 个还多`)
       if (frontPool.length < f) return fail(`杀号后前区只剩 ${frontPool.length} 个，不够选 ${f} 个`)
-    } else if (p && frontPool.length < f) return fail(`杀号后只剩 ${frontPool.length} 个数字，不够每位选 ${f} 个`)
+    } else {
+      const perPosition = p ? f : 1
+      const slots = g.front + (p || 0) * (f - 1)
+      if (frontPool.length < perPosition) return fail('杀号后只剩 ' + frontPool.length + ' 个数字，不够每位选 ' + perPosition + ' 个')
+      if (c.dan.length > slots) return fail('必含数字有 ' + c.dan.length + ' 个，当前复式最多容纳 ' + slots + ' 个')
+    }
     if (g.back && backPool.length < b) return fail(`后区杀号后只剩 ${backPool.length} 个，不够选 ${b} 个`)
     return Object.assign(out, { msg: `复式只用胆码和杀号，奇偶、大小、和值、跨度、连号只对单式有效` })
   }

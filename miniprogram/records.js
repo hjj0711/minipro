@@ -1,5 +1,5 @@
-// 购买记录 + 自动兑奖，全部存在微信本地（wx storage），不上传任何地方
-const { GAMES, levelName, mark, bets, label, prize } = require('./games.js')
+// 购买记录存在微信本地；核奖时仅发送彩种、期号和所选号码。
+const { GAMES, levelName, mark, bets, label, prize, recordDraw } = require('./games.js')
 
 const KEY = 'records'
 const all = () => wx.getStorageSync(KEY) || []
@@ -29,26 +29,40 @@ function settle(game, draws) {
   let changed = false
   list.forEach(r => {
     const d = gameOf(r) === game && !r.draw && by[r.issue]
-    if (d) { r.draw = Object.assign({ red: d.red, blue: d.blue, money: d.money }, d.old ? { old: true } : {}); changed = true }
+    if (d) { r.draw = recordDraw(game, r.issue, d); changed = true }
   })
   if (changed) wx.setStorageSync(KEY, list)
   return list
 }
 
-// 后端核奖结果（每张票一个），以它为准；存下来以后不再请求
+// 0 元是已核奖；null 表示奖金尚未公布，下一次只补查未确认的票。
+const confirmed = (r, i) => !!(r.result && r.result[i] && Number.isFinite(r.result[i].money))
+const verified = r => r.tickets.every((_, i) => confirmed(r, i))
+
 function setResult(id, results) {
   const list = all()
   const r = list.filter(x => x.id === id)[0]
-  if (!r) return
-  r.result = results.map(x => ({ count: x.ticketCount, money: x.totalMoney, prizes: (x.prizes || []).map(p => ({ level: +p.level, count: p.count })) }))
+  if (!r || !results.some(Boolean)) return
+  r.result = results.map((x, i) => {
+    if (!x || (x.totalMoney == null && confirmed(r, i))) return (r.result && r.result[i]) || null
+    const prizes = x.prizes || []
+    const result = { count: x.ticketCount, money: x.totalMoney, prizes: prizes.map(p => ({ level: +p.level, count: p.count })) }
+    // 同张复式可能只缺一个奖级的金额；各级 totalMoney 已含中奖注数。
+    if (x.totalMoney == null) result.known = prizes.reduce((sum, p) => sum + Math.round((p.totalMoney || 0) * 100), 0) / 100
+    return result
+  })
   wx.setStorageSync(KEY, list)
 }
 
 // 后端核奖 → 和本地 prize() 一样的 { money, big, text }；totalMoney 为 null = 中了但奖金待确认，不按 0 算
 function serverPrize(game, res) {
   const parts = res.prizes.filter(p => p.count).sort((a, b) => a.level - b.level).map(p => levelName(game, p.level) + (p.count > 1 ? '×' + p.count : ''))
+  if (res.money == null) {
+    const money = res.known || 0
+    const note = money ? `¥${money} + 待确认` : '奖金待确认'
+    return { money, big: true, text: [parts.join('、'), note].filter(Boolean).join(' ') }
+  }
   if (!parts.length) return { money: 0, big: false, text: '' }
-  if (res.money === null) return { money: 0, big: true, text: parts.join('、') + ' 奖金待确认' }
   return { money: res.money, big: false, text: parts.join('、') + ' ¥' + res.money }
 }
 
@@ -58,11 +72,12 @@ function view(list) {
   const waiting = {} // 待开奖按期算，同一期记了两笔只算一期
   const rows = list.map(r => {
     const game = gameOf(r)
-    const d = r.draw
+    const d = r.draw && !r.draw.issue ? recordDraw(game, r.issue, r.draw) : r.draw
     let won = 0
-    let big = false // 中了浮动奖（一、二等）：接口没给金额，以官方公告为准
+    let big = false // 至少一张票的奖金未确认
     const tickets = r.tickets.map((t, i) => {
-      const p = !d ? null : r.result ? serverPrize(game, r.result[i]) : prize(game, t, d)
+      const res = r.result && r.result[i]
+      const p = !d ? null : res ? serverPrize(game, res) : prize(game, t, d)
       if (p) { won += p.money; big = big || p.big }
       const n = bets(game, t)
       return Object.assign(mark(game, t, d), { prize: p ? p.text : '', multi: n > 1, label: label(game, t), bets: n, cost: n * 2 })
@@ -74,8 +89,8 @@ function view(list) {
     stats.tickets += n
     if (d) { stats.paid += cost; stats.win += won } else waiting[game + r.issue] = 1
     return {
-      wonText: big ? (won ? `中奖 ¥${won} + 待确认` : '中大奖！奖金以官方公告为准') : won ? `中奖 ¥${won}` : '',
-      verified: !!r.result, // 后端已核奖
+      wonText: big ? (won ? `中奖 ¥${won} + 待确认` : '奖金待确认') : won ? `中奖 ¥${won}` : '',
+      awaiting: big, verified: verified(r),
       id: r.id, game, name: GAMES[game].name, kind: GAMES[game].kind, issue: r.issue, source: r.source,
       n, multi: tickets.some(t => t.multi), cost, tickets, draw: d && mark(game, d, null), won, at: `${at.getMonth() + 1}-${at.getDate()}`,
     }
@@ -84,4 +99,4 @@ function view(list) {
   return { rows, stats }
 }
 
-module.exports = { all, gameOf, add, has, remove, settle, setResult, view }
+module.exports = { all, gameOf, add, has, remove, settle, confirmed, verified, setResult, view }

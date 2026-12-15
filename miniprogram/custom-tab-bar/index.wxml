@@ -1,4 +1,4 @@
-<view class="bar">
+<view class="bar" wx:if="{{!dialogOpen}}" aria-role="tablist">
   <view class="item" wx:for="{{list}}" wx:key="path" data-i="{{index}}" bindtap="onTap" aria-role="tab" aria-selected="{{selected === index}}" aria-label="{{item.text}}">
     <view class="pill {{selected === index ? 'on' : ''}}" style="{{selected === index ? 'background:' + item.color : ''}}">
       <image class="icon" src="/icons/{{item.icon}}{{selected === index ? '-on' : ''}}.png" />

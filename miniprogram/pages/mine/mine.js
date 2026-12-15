@@ -2,13 +2,15 @@ const { IDS } = require('../../games.js')
 const draws = require('../../draws.js')
 const records = require('../../records.js')
 
-const tried = {} // 本次启动已查过：查不到的期号（比如填错）、核奖失败的记录，不再每次切 tab 都请求
+const tried = {} // 查不到的期号（比如填错）下拉时再查
+const checking = {} // 切 tab 和下拉刷新共用进行中的核奖请求
 
 Page({
   data: { rows: [], stats: {}, quip: '', refreshing: false },
 
   onShow() { // 每次切到「我的」都兑一次奖
-    if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected: IDS.length }) // 自定义 tab 标出当前页
+    const bar = this.getTabBar && this.getTabBar()
+    if (bar) bar.setData({ selected: IDS.length, dialogOpen: false })
     this.settleAll()
   },
 
@@ -16,11 +18,14 @@ Page({
     this.setData({ refreshing: true })
     this.settleAll(true).then(() => {
       this.setData({ refreshing: false }) // 收起 scroll-view 的下拉刷新
-      wx.showToast({ title: this.data.stats.pending ? `还有 ${this.data.stats.pending} 期待开奖` : '已全部兑奖', icon: 'none' })
+      const { pending, unconfirmed } = this.data.stats
+      const title = pending ? `还有 ${pending} 期待开奖` : unconfirmed ? `还有 ${unconfirmed} 笔奖金待确认`
+        : this.data.rows.some(r => !r.verified) ? '已本地兑奖，联网后重试核奖' : '已全部兑奖'
+      wx.showToast({ title, icon: 'none' })
     })
   },
 
-  // 兑奖三步：1 本地缓存先结算 → 2 /latest + ?issues= 批量补齐待开奖的期 → 3 开过奖的票交给后端 /check 核奖（只核一次，存下）
+  // 兑奖三步：1 本地缓存先结算 → 2 /latest + ?issues= 批量补齐待开奖的期 → 3 /check 核对未确认的票
   settleAll(force) {
     const pending = () => records.all().filter(r => !r.draw)
     const ids = IDS.filter(id => pending().some(r => records.gameOf(r) === id))
@@ -33,27 +38,33 @@ Page({
     const fetch = !ids.length ? Promise.resolve() : draws.latest(force).then(all => Promise.all(ids.map(id => {
       if (all[id]) records.settle(id, [all[id]])
       const top = all[id] && all[id].issue
-      // 比最新一期早、还没结算的期：批量查（查不到的本次启动不再查）
-      const want = Array.from(new Set(pending().filter(r => records.gameOf(r) === id && top && r.issue < top && !tried[id + r.issue]).map(r => r.issue)))
+      // 比最新一期早、还没结算的期：批量查。网络失败或手动刷新时可重试。
+      const want = Array.from(new Set(pending().filter(r => records.gameOf(r) === id && top && r.issue < top && (force || !tried[id + r.issue])).map(r => r.issue)))
       want.forEach(i => { tried[id + i] = 1 })
-      return want.length ? draws.byIssues(id, want).then(v => records.settle(id, v.list)).catch(() => {}) : null
+      return want.length ? draws.byIssues(id, want).then(v => records.settle(id, v.list)).catch(() => {
+        want.forEach(i => { delete tried[id + i] })
+      }) : null
     }))).catch(() => {}) // 没网就先显示待开奖
     return fetch.then(() => { this.render(); return this.verify() }).then(() => this.render())
   },
 
-  verify() { // 开过奖、还没后端核奖的记录：每张票 POST /check；失败的本次启动不再试，继续用本地算的结果
-    const todo = records.all().filter(r => r.draw && !r.result && !tried['check' + r.id])
+  verify() {
+    const todo = records.all().filter(r => r.draw && !records.verified(r))
     return Promise.all(todo.map(r => {
-      tried['check' + r.id] = 1
+      if (checking[r.id]) return checking[r.id]
       const game = records.gameOf(r)
-      return Promise.all(r.tickets.map(t => draws.check(game, r.issue, t))).then(res => records.setResult(r.id, res)).catch(() => {})
+      const tasks = r.tickets.map((t, i) => records.confirmed(r, i) ? null : draws.check(game, r.issue, t).catch(() => null))
+      checking[r.id] = Promise.all(tasks).then(res => records.setResult(r.id, res)).finally(() => { delete checking[r.id] })
+      return checking[r.id]
     }))
   },
 
   render() {
     const { rows, stats } = records.view(records.all())
-    stats.rate = stats.paid ? Math.round((stats.win / stats.paid) * 100) + '%' : '—'
-    const quip = !stats.paid ? '' : stats.win >= stats.paid ? '大师恭喜：运气爆棚，宜见好就收。' : '大师提醒：钱包宜紧，理性购彩。'
+    stats.unconfirmed = rows.filter(r => r.awaiting).length
+    stats.rate = stats.unconfirmed ? '待确认' : stats.paid ? Math.round((stats.win / stats.paid) * 100) + '%' : '—'
+    const quip = stats.unconfirmed ? `${stats.unconfirmed} 笔奖金待确认，下拉可重新核奖。`
+      : !stats.paid ? '' : stats.win >= stats.paid ? '大师恭喜：运气爆棚，宜见好就收。' : '大师提醒：钱包宜紧，理性购彩。'
     this.setData({ rows, stats, quip })
   },
 

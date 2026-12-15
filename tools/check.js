@@ -625,7 +625,8 @@ Promise.all(G.IDS.map(id => fetch(RAW + id + '.json').then(r => r.json()).then(j
     assert.deepStrictEqual(calls, ['GET latest'])
     for (const id of G.IDS) {
       const d = L[id]
-      assert.deepStrictEqual([d.red.length, d.blue.length, d.money.length], SHAPE[id], id + ' ' + JSON.stringify(d))
+      const shape = id === 'ssq' && ROWS.ssq[0].prizes.some(p => +p.level === 7 && +p.count > 0) ? [6, 1, 7] : SHAPE[id]
+      assert.deepStrictEqual([d.red.length, d.blue.length, d.money.length], shape, id + ' ' + JSON.stringify(d))
       const real = ROWS[id][0].prizes.filter(z => z.level >= 3 || id === 'plw')[0]
       assert.strictEqual(d.money[real.level - 1], real.money, id + ' 奖金用数据里的真实金额')
       assert.strictEqual(d.pool, typeof ROWS[id][0].pool === 'number' ? ROWS[id][0].pool : null, id + ' 奖池 = poolBalanceAfter')
@@ -713,7 +714,7 @@ function ledger(res) {
   assert.deepStrictEqual(rows[2].tickets.map(t => t.prize), ['一等奖 浮动奖', '', '六等奖 ¥5'])
   assert.strictEqual(rows[2].wonText, '中奖 ¥5 + 待确认')
   assert.strictEqual(rows[3].tickets[0].prize, '一等奖 浮动奖', 'v1 旧记录也能兑')
-  assert.strictEqual(rows[3].wonText, '中大奖！奖金以官方公告为准')
+  assert.strictEqual(rows[3].wonText, '奖金待确认')
   assert.strictEqual(rows[1].tickets[0].prize, '一等奖 ¥100000')
   assert(rows[2].tickets[1].red.every(b => b.miss) && !rows[2].tickets[0].blue[0].miss)
   assert(!rows[0].draw && rows[0].tickets[0].red.every(b => !b.miss), '待开奖的号不算没中')
@@ -724,7 +725,7 @@ function ledger(res) {
   const v1 = R.all().filter(r => r.id === 1)[0]
   R.setResult(v1.id, [{ ticketCount: 1, totalMoney: null, prizes: [{ level: 1, count: 1, money: null, totalMoney: null }] }])
   let row = R.view(R.all()).rows.filter(r => r.id === 1)[0]
-  assert.deepStrictEqual([row.verified, row.tickets[0].prize, row.wonText], [true, '一等奖 奖金待确认', '中大奖！奖金以官方公告为准'])
+  assert.deepStrictEqual([row.verified, row.tickets[0].prize, row.wonText], [false, '一等奖 奖金待确认', '奖金待确认'])
   R.setResult(v1.id, [{ ticketCount: 1, totalMoney: 6003455, prizes: [{ level: 1, count: 1, money: 6003455, totalMoney: 6003455 }] }])
   row = R.view(R.all()).rows.filter(r => r.id === 1)[0]
   assert.deepStrictEqual([row.tickets[0].prize, row.won], ['一等奖 ¥6003455', 6003455])

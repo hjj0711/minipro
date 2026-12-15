@@ -5,16 +5,16 @@
   ],
   "window": {
     "navigationBarTitleText": "冷门出码",
-    "navigationBarBackgroundColor": "#F6F0E1",
+    "navigationBarBackgroundColor": "#F7F6F4",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#F6F0E1",
+    "backgroundColor": "#F7F6F4",
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
     "custom": true,
-    "color": "#6B5E4B",
-    "selectedColor": "#1F1B16",
-    "backgroundColor": "#FFFDF7",
+    "color": "#686B75",
+    "selectedColor": "#242532",
+    "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
       { "pagePath": "pages/ssq/ssq", "text": "双色球", "iconPath": "icons/ssq.png", "selectedIconPath": "icons/ssq-on.png" },

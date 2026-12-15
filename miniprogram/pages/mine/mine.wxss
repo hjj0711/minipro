@@ -1,26 +1,48 @@
-.stats { display: flex; }
-.stat { flex: 1; display: flex; flex-direction: column; }
-.num-big { font-size: 40rpx; font-weight: 800; margin-bottom: 4rpx; }
-.gold { color: var(--gold); }
-.quip { display: block; margin-top: 20rpx; color: var(--gold); }
-
-.empty-tip { margin-top: 12rpx; text-align: center; }
-.chip {
-  margin-left: 12rpx; padding: 2rpx 12rpx; border: 1rpx solid var(--line); border-radius: 999rpx;
-  font-size: 24rpx; color: var(--muted); vertical-align: middle;
+.ledger {
+  position: relative; overflow: hidden; padding: 32rpx; border-radius: 30rpx; color: #fff;
+  background: linear-gradient(115deg, #242631, #3E465E);
 }
-.won { color: var(--red); font-weight: 800; font-size: 30rpx; }
+.ledger::before, .ledger::after {
+  position: absolute; content: ''; border-radius: 50%; border: 2rpx solid rgba(255, 224, 167, .14);
+  width: 420rpx; height: 420rpx; right: -166rpx; top: -260rpx; pointer-events: none;
+}
+.ledger::after { right: -196rpx; top: -230rpx; }
+.ledger-head, .records-head, .record-head, .foot { display: flex; justify-content: space-between; align-items: center; }
+.ledger-title { font-size: 38rpx; font-weight: 700; }
+.ledger-note { display: block; margin-top: 4rpx; color: #DFE2EB; font-size: 24rpx; }
+button.entry {
+  position: relative; margin: 0; width: auto !important; padding: 0 24rpx; line-height: 80rpx;
+  font-size: 28rpx; font-weight: 600; border-radius: 20rpx; color: #262A39; background: #fff;
+}
+button.entry::after { border: none; }
+.plus { display: inline-block; font-size: 34rpx; margin-right: 8rpx; vertical-align: middle; line-height: 1; }
+.stats { display: flex; flex-wrap: wrap; margin-top: 28rpx; border-top: 1rpx solid rgba(255,255,255,.18); }
+.stat { flex: 1 0 auto; min-width: 30%; max-width: 100%; margin-top: 24rpx; color: #DFE2EB; font-size: 24rpx; }
+.amount { display: block; font-size: 40rpx; font-weight: 700; color: #fff; padding-right: 14rpx; }
+.gold, .quip { color: #FFDEA0; }
+.quip { display: block; margin-top: 18rpx; font-size: 25rpx; }
 
-/* 7 个号 + 奖级要放一行：号缩到 52rpx */
-.nums .num { width: 52rpx; height: 52rpx; line-height: 52rpx; margin-right: 10rpx; font-size: 26rpx; }
-.nums .num.gap { margin-left: 10rpx; }
-.drawn { display: flex; align-items: center; padding: 8rpx 16rpx; margin-bottom: 8rpx; border-radius: 12rpx; background: var(--paper); } /* 开奖号一条浅底，不画线 */
-.drawn .num { width: 44rpx; height: 44rpx; line-height: 44rpx; font-size: 24rpx; margin-right: 8rpx; }
-.label { width: 72rpx; flex-shrink: 0; }
-.prize { margin-left: auto; color: var(--red); font-size: 24rpx; font-weight: 700; white-space: nowrap; }
-
-.foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8rpx; }
-.spend { font-size: 28rpx; font-weight: 800; }
-.note { margin: 32rpx 8rpx 0; line-height: 1.6; text-align: center; }
-.ticket-main { flex: 1; min-width: 0; }
-.prize-line { display: block; margin-top: 4rpx; color: var(--red); font-size: 24rpx; font-weight: 700; } /* 复式：各奖级几注 + 合计 */
+.records-head { margin: 36rpx 4rpx 0; }
+.empty-tip { margin-top: 16rpx; max-width: 480rpx; text-align: center; line-height: 1.75; }
+.receipt {
+  position: relative; margin-bottom: 34rpx; padding: 22rpx 18rpx 34rpx; width: 84rpx; border-radius: 14rpx;
+  box-shadow: 0 0 0 3rpx #D2D5E0; background: #F4F5FA; transform: rotate(-9deg);
+}
+.receipt::after { content: ''; position: absolute; left: 0; right: 0; bottom: 18rpx; border-top: 3rpx dashed #CBD0DF; }
+.receipt-line { height: 6rpx; margin: 0 4rpx 12rpx; border-radius: 4rpx; background: #9EA5BA; }
+.receipt-line.short { width: 48rpx; background: #BFC5D4; }
+.record-head { flex-wrap: wrap; }
+.record-title { display: flex; align-items: center; margin-right: 12rpx; }
+.game-name { font-weight: 650; padding: 5rpx 14rpx; border-radius: 12rpx; color: var(--accent); background: var(--tint); }
+.issue { font-size: 30rpx; font-weight: 650; margin-left: 16rpx; }
+.pending { font-size: 26rpx; color: var(--accent); }
+.won { color: var(--red); font-weight: 700; font-size: 30rpx; }
+.record-note { margin: 14rpx 0 18rpx; }
+.drawn { display: flex; align-items: center; padding: 12rpx 16rpx; margin-bottom: 8rpx; border-radius: 16rpx; background: var(--wash); }
+.drawn .num { width: 52rpx; height: 52rpx; line-height: 52rpx; font-size: 26rpx; margin-right: 12rpx; }
+.label { width: 82rpx; flex: none; }
+.prize-line { display: block; margin-top: 6rpx; color: var(--red); font-size: 26rpx; font-weight: 650; }
+.foot { border-top: 1rpx solid var(--line); margin: 12rpx 0 -14rpx; }
+.foot .link-text { margin-right: -16rpx; }
+.spend { font-size: 32rpx; font-weight: 650; color: var(--ink); }
+.note { margin-top: 32rpx; text-align: center; }

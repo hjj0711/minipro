@@ -24,9 +24,6 @@ const digitSet = k => shuffle(range(10, 0)).slice(0, k).sort((a, b) => a - b).jo
 // 数字类复式：随机挑 p 位、每位选 k 个数，其余位各 1 个
 const digitTicket = (positions, k, p) => { const multi = shuffle(range(positions, 0)).slice(0, p); return range(positions, 0).map(i => digitSet(multi.indexOf(i) >= 0 ? k : 1)) }
 const C = (n, k) => { if (k < 0 || k > n) return 0; let r = 1; for (let i = 0; i < k; i++) r = (r * (n - i)) / (i + 1); return Math.round(r) }
-// 各奖级单注奖金。接口目前不给奖金：固定奖用规则金额，浮动奖记 0（页面显示「浮动奖」）；
-// 接口哪天带上 prizes: [{ level, money }]，这里自动用真实金额
-const moneys = (d, fixed) => fixed.map((m, i) => +((d.prizes || []).filter(p => +p.level === i + 1)[0] || { money: m }).money)
 // 接口值统一成字符串，和票面一致：球 '02'，数字 '7'（不信任上游一定给字符串）
 const ball = a => a.map(n => pad(+n))
 const dig = a => a.map(n => String(+n))
@@ -231,7 +228,7 @@ function batch(k, make, key, total) {
 
 // levels：'前区中几个+后区中几个' → 奖级。球类按号码算，数字类按位置算
 // anchor：从没联网时推算下期用的一期已知开奖
-// theme：按名字和玩法定的主题（标题、印章字、强调色、导航栏），配色在 app.wxss / game.wxss，头图由 tools/art.py 生成
+// theme：彩种副标题、签名、控件强调色和沉浸顶栏底色。插画见 images/banner-<id>.jpg。
 // multi：复式选号范围 [最少, 最多] 和默认值 init。pickMulti(前区, 后区, 上期, 复式位数) 出一注复式
 //   球类：front / back 是前区、后区选几个
 //   数字类：positions 是「几位多选」，front 是「多选的位每位选几个」，back 是后区选几个；init = [每位几个, 后区, 位数]
@@ -240,12 +237,11 @@ const GAMES = {
   ssq: {
     name: '双色球', kind: 'balls', front: 6, back: 1, pool: [33, 16], issueLen: 7, days: [0, 2, 4], at: [21, 15],
     anchor: { issue: ssq.model.issue, date: ssq.model.date },
-    theme: { title: '双色球 · 红蓝问卦', seal: '阴阳', accent: '#B4232B', paper: '#F6F0E1', nav: ['#000000', '#F6F0E1'] }, // 双色 = 阴阳
+    theme: { caption: '红蓝问卦', seal: '阴阳', accent: '#B32236', sky: '#C23046' },
     algo: '冷门出码',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '2+1': 6, '1+1': 6, '0+1': 6 },
-    // 福运奖是第 7 级（开奖数据和后端核奖都用 level 7）；只在后端核奖结果里出现，本地兜底不算它
     levelNames: { 7: '福运奖' },
-    parse: d => ({ red: ball(d.redBalls), blue: ball([d.blueBall]), money: moneys(d, [0, 0, 3000, 200, 10, 5]) }),
+    parse: d => parseDraw('ssq', d, ball(d.redBalls), ball([d.blueBall])),
     pick(k, latest) { // 回测验证过的冷门算法，见 tools/ssq.py
       const m = latest ? ssq.withPrev(latest.red.map(Number)) : ssq.model
       return ssq.pick(k, m).map(t => ({ red: t.red.map(pad), blue: [pad(t.blue)] }))
@@ -260,20 +256,13 @@ const GAMES = {
   dlt: {
     name: '大乐透', kind: 'balls', front: 5, back: 2, pool: [35, 12], issueLen: 5, days: [1, 3, 6], at: [21, 25],
     anchor: { issue: '26138', date: '2026-12-02' },
-    theme: { title: '大乐透 · 招财进宝', seal: '招财', accent: '#9A5B06', paper: '#F8EFDD', nav: ['#000000', '#F8EFDD'] }, // 乐透 = 好彩头
+    theme: { caption: '招财进宝', seal: '招财', accent: '#994D0A', sky: '#A95214' },
     algo: '冷门出码',
     // 2026 年 2 月新规：7 个奖级、13 个中奖条件（据媒体报道整理，以官方公告为准）
     levels: { '5+2': 1, '5+1': 2, '5+0': 3, '4+2': 3, '4+1': 4, '4+0': 5, '3+2': 5, '3+1': 6, '2+2': 6, '3+0': 7, '2+1': 7, '1+2': 7, '0+2': 7 },
-    // 26014 期（2026-02-02）之前是旧规：9 个奖级，同样 13 个中奖条件
+    // 19019–26013 期：9 个奖级
     oldLevels: { '5+2': 1, '5+1': 2, '5+0': 3, '4+2': 4, '4+1': 5, '3+2': 6, '4+0': 7, '3+1': 8, '2+2': 8, '3+0': 9, '1+2': 9, '2+1': 9, '0+2': 9 },
-    // 新规固定奖按基础金额：奖池 ≥ 8 亿那期实际上调为 6666/380/200/18/7，接口没给奖池所以算不出，会少算
-    parse(d) {
-      const nums = { red: ball(d.frontBalls), blue: ball(d.backBalls) }
-      if (String(d.issue) < '26014') return Object.assign(nums, { old: true, money: moneys(d, [0, 0, 10000, 3000, 300, 200, 100, 15, 5]) })
-      const m = moneys(d, [0, 0, 5000, 300, 150, 15, 0])
-      if (!(d.prizes || []).some(p => +p.level === 7)) m[6] = m[2] > 5000 ? 7 : 5 // 数据没给七等：按三等是否上调推断
-      return Object.assign(nums, { money: m })
-    },
+    parse: d => parseDraw('dlt', d, ball(d.frontBalls), ball(d.backBalls)),
     pick(k) { // 1–20 注：最优模板 + 随机换号（前区都在最冷 30%）；更多注：结构随机
       if (k <= 0) return []
       return (dltFromTemplate(k) || dltStructured(k)).map(t => ({ red: t.red.map(pad), blue: t.blue.map(pad) }))
@@ -285,10 +274,11 @@ const GAMES = {
   qxc: {
     name: '七星彩', kind: 'digits', front: 6, back: 1, pool: [10, 15], issueLen: 5, days: [0, 2, 5], at: [21, 25],
     anchor: { issue: '26138', date: '2026-12-01' },
-    theme: { title: '七星彩 · 北斗观星', seal: '观星', accent: '#4338CA', paper: '#EDEEF5', nav: ['#ffffff', '#0B1026'] }, // 7 个号 = 北斗七星
+    theme: { caption: '北斗观星', seal: '观星', accent: '#4841B0', sky: '#4A51AC' },
     algo: '覆盖出码',
     levels: { '6+1': 1, '6+0': 2, '5+1': 3, '5+0': 4, '4+1': 4, '4+0': 5, '3+1': 5, '3+0': 6, '2+1': 6, '1+1': 6, '0+1': 6 },
-    parse: d => ({ red: dig(d.numbers.slice(0, 6)), blue: dig(d.numbers.slice(6)), money: moneys(d, [0, 0, 3000, 500, 30, 5]) }),
+    backMax: issue => oldQxc(issue) ? 9 : 14,
+    parse: d => parseDraw('qxc', d, dig(d.numbers.slice(0, 6)), dig(d.numbers.slice(6))),
     pick(k) { // 前区拉丁覆盖（每位每 10 注内数字不重复）+ 后区轮流不重复；整注同批不重复
       const fronts = qxcFronts(k)
       const backs = shuffle(range(15, 0))
@@ -310,10 +300,10 @@ const GAMES = {
   plw: {
     name: '排列5', kind: 'digits', front: 5, back: 0, pool: [10, 0], issueLen: 5, days: [0, 1, 2, 3, 4, 5, 6], at: [21, 25],
     anchor: { issue: '26323', date: '2026-12-03' },
-    theme: { title: '排列5 · 五行排盘', seal: '五行', accent: '#0F766E', paper: '#EEF3EA', nav: ['#000000', '#EEF3EA'] }, // 5 位 = 木火土金水
+    theme: { caption: '五行排盘', seal: '五行', accent: '#096D61', sky: '#0C796B' },
     algo: '随机出码', // 固定奖、只有全中才奖：任意不重复选号的 P(≥1)=k/1e5、期望都一样，结构优化无效
     levels: { '5+0': 1 },
-    parse: d => ({ red: dig(d.numbers), blue: [], money: [100000] }), // 只有一个固定奖
+    parse: d => parseDraw('plw', d, dig(d.numbers), []),
     pick: k => batch(k, () => ({ red: digits(5), blue: [] }), t => t.red.join(''), 1e5),
     multi: { labels: ['每位几个', ''], positions: [1, 5], front: [2, 10], back: [0, 0], init: [2, 0, 2] },
     pickMulti: (k, B, latest, p) => ({ red: digitTicket(5, k, p || 0), blue: [] }),
@@ -372,8 +362,10 @@ const asFront = (g, v) => (g.kind === 'balls' ? v.map(pad) : v.map(String))
 
 // 单式：在满足条件的前区组合里等概率抽 k 个不同的（双色球优先冷门），后区按各彩种规则同批不重复。
 // 满足条件的注数不够 k 注时只出这么多（返回的数组会短于 k），绝不重复、绝不死循环
-function pickWith(id, k, latest, c) {
+function pickWith(id, k, latest, c, reserve) {
   const g = GAMES[id]
+  // 复用条件枚举中已抽到的合法备选，策略搜索不需要再扫一遍百万个组合。
+  const keep = vs => { if (reserve) reserve.push(...vs.slice(0, 96).map(v => asFront(g, v))) }
   const backs = backOptions(id, c, latest)
   if (!backs.length || k <= 0) return []
   let qa // 七星彩条件出码：前区剩下的数字
@@ -384,6 +376,8 @@ function pickWith(id, k, latest, c) {
     const cold = F.sample(g, c, Math.min(20 * k, 2000), sc, m.cut)
     // 冷门组合扎堆在少数号上，k 大时凑不出两两只共用 1 个号的；再加一批条件内均匀抽的候选（多枚举一遍）
     const more = k > 1 ? F.sample(g, c, Math.min(300 * k, 5000)) : []
+    keep(cold)
+    keep(more)
     const key = new Set(cold.map(v => v.join()))
     fronts = spreadSsq(cold.concat(more.filter(v => !key.has(v.join()))), k, v => sc(v) <= m.cut)
   }
@@ -391,18 +385,30 @@ function pickWith(id, k, latest, c) {
   // 只有杀号：没杀前区数字时直接用拉丁覆盖 / 模板（k=11–14 也用模板）；
   // 杀了数字但剩下的仍 ≥ k（k≤10）时在剩下的数字上做拉丁覆盖。
   // 剩下的数字少于 k 时直接排反而比候选贪心差一点（k=10 杀 3 个：0.7165 对 0.7171），仍走候选
-  else if (id === 'qxc' && !F.hasShape(c) && ((qa = range(10, 0).filter(x => c.killF.indexOf(x) < 0)).length === 10 || (k <= 10 && qa.length >= k)))
+  else if (id === 'qxc' && !F.hasShape(c) && ((qa = range(10, 0).filter(x => c.killF.indexOf(x) < 0)).length === 10 || (k <= 10 && qa.length >= k))) {
     fronts = qxcFronts(k, qa)
+    // 15 注起分块排列，不同块极少会给出同一前区；此时改用无放回抽样。
+    if (k >= 15 && new Set(fronts.map(v => v.join(''))).size < k) fronts = F.sample(g, c, k)
+  }
   else if (id === 'qxc') { // 多抽候选，再按位错开 + 局部搜索（逼近拉丁覆盖）
     // 杀了前区数字时：沿用原来的 30k 个候选、不做局部搜索（实测候选更多或局部搜索反而略差，约 0.01–0.03pp）
-    fronts = spreadQxc(F.sample(g, c, c.killF.length ? Math.min(Math.max(30 * k, k), 3000) : 3000), k, !c.killF.length)
+    const candidates = F.sample(g, c, c.killF.length ? Math.min(Math.max(30 * k, k), 3000) : 3000)
+    keep(candidates)
+    fronts = spreadQxc(candidates, k, !c.killF.length)
   }
   else fronts = F.sample(g, c, k)
   const N = fronts.length
   if (!N) return []
-  k = Math.min(k, N * backs.length)
-  // 前区够用：每注不同前区，后区按顺序轮换；前区不够：前区循环，后区每轮换一个 → (前区, 后区) 两两不同
-  return range(k, 0).map(i => ({ red: asFront(g, fronts[i % N]), blue: backs[(N >= k ? i : Math.floor(i / N)) % backs.length] }))
+  const M = backs.length
+  const width = Math.max(N, M)
+  // 每轮遍历较大的一侧，较小的一侧循环并逐轮错开一格，直到用完所有配对。
+  return range(Math.min(k, N * M), 0).map(i => {
+    const col = i % width
+    const shift = Math.floor(i / width)
+    const front = N < M ? (col + shift) % N : col
+    const back = N < M ? col : (col + shift) % M
+    return { red: asFront(g, fronts[front]), blue: backs[back] }
+  })
 }
 
 // 双色球条件出码：候选里冷门在前，贪心挑和已选每注最多共用 1 个号的；冷门组合扎堆在少数号上，k 大时先用完冷门会卡住，
@@ -450,6 +456,7 @@ function spreadSsq(cand, k, isCold) {
 // 复式 + 条件：只用胆码和杀号（形态条件对复式不成立）
 function pickMultiWith(id, f, b, latest, p, c) {
   const g = GAMES[id]
+  if (!F.check(g, c, 'multi', [f, b, p]).ok) return null
   const backPool = F.backValues(g).filter(x => c.killB.indexOf(x) < 0)
   if (g.kind === 'balls') {
     const blue = id === 'ssq' ? ssqModel(latest).blues.filter(x => backPool.indexOf(x) >= 0).slice(0, b) : shuffle(backPool.slice()).slice(0, b)
@@ -467,42 +474,95 @@ function pickMultiWith(id, f, b, latest, p, c) {
     if (red.some(s => s.indexOf(d) >= 0)) continue
     const spots = []
     const times = x => red.reduce((n, s) => n + (s.indexOf(x) >= 0 ? 1 : 0), 0)
-    // 优先替换不是必含的数字；都是必含时替换重复出现的必含（位数不够放下全部必含时尽力而为）
+    // 优先替换不是必含的数字；都是必含时替换重复出现的必含
     red.forEach((s, i) => s.forEach((x, j) => { if (c.dan.indexOf(x) < 0) spots.push([i, j]) }))
     if (!spots.length) red.forEach((s, i) => s.forEach((x, j) => { if (times(x) > 1) spots.push([i, j]) }))
-    if (!spots.length) continue
+    if (!spots.length) return null
     const [i, j] = spots[rand(spots.length)]
     red[i][j] = d
   }
   return { red: red.map(s => s.sort((x, y) => x - y).join('')), blue: shuffle(backPool.slice()).slice(0, b).sort((x, y) => x - y).map(String) }
 }
 
-// ---- 奖级表（上期开奖的「奖金」弹窗）----
-const BASE = { ssq: [0, 0, 3000, 200, 10, 5], dlt: [0, 0, 5000, 300, 150, 15, 5], qxc: [0, 0, 3000, 500, 30, 5], plw: [100000] } // 规则金额，一二等是浮动奖（排列5 只有固定奖）
+// ---- 当期规则：开奖解析、奖金弹窗、离线核奖共用。金额 0 表示不能由规则确定。----
+const BASE = { ssq: [0, 0, 3000, 200, 10, 5], dlt: [0, 0, 5000, 300, 150, 15, 5], qxc: [0, 0, 3000, 500, 30, 5], plw: [100000] }
+const DLT8 = { '5+2': 1, '5+1': 2, '5+0': 3, '4+2': 4, '4+1': 5, '4+0': 6, '3+2': 6, '3+1': 7, '2+2': 7, '3+0': 8, '2+1': 8, '1+2': 8, '0+2': 8 }
+const DLT6 = { '5+2': 1, '5+1': 2, '5+0': 3, '4+2': 3, '4+1': 4, '3+2': 4, '4+0': 5, '3+1': 5, '2+2': 5, '3+0': 6, '2+1': 6, '1+2': 6, '0+2': 6 }
+const oldQxc = issue => !!issue && +issue < 20100
+
+function luckyStatus(d) {
+  if (!d.issue || +d.issue < 2026014) return false
+  if (typeof d.luckyPrizeActive === 'boolean') return d.luckyPrizeActive
+  return (d.prizes || []).some(p => +p.level === 7 && +p.count > 0) ? true : null
+}
+
+function rules(id, d) {
+  const g = GAMES[id]
+  if (id === 'ssq' && luckyStatus(d)) return { levels: Object.assign({ '3+0': 7 }, g.levels), base: BASE.ssq.concat(5) }
+  if (id === 'qxc' && oldQxc(d.issue)) return { consecutive: true, base: [0, 0, 0, 300, 20, 5] }
+  if (id === 'dlt') {
+    if (d.issue && +d.issue < 14052) return { levels: DLT8, base: [0, 0, 0, 0, 0, 0, 0, 0] }
+    if (d.issue && +d.issue < 19019) return { levels: DLT6, base: [0, 0, 0, 200, 10, 5] }
+    if (d.issue ? +d.issue < 26014 : d.old) return { levels: g.oldLevels, base: [0, 0, 10000, 3000, 300, 200, 100, 15, 5] }
+    // 只能用开奖前的奖池；缺值时才根据公告的三等奖推断。
+    const raised = d.poolBalanceBefore != null ? +d.poolBalanceBefore >= 8e8 : (d.prizes || []).some(p => +p.level === 3 && +p.money > 5000)
+    if (raised) return { levels: g.levels, base: [0, 0, 6666, 380, 200, 18, 7] }
+  }
+  return { levels: g.levels, base: BASE[id] }
+}
+
+function parseDraw(id, d, red, blue) {
+  const { base } = rules(id, d)
+  const money = base.map((m, i) => {
+    const p = (d.prizes || []).find(p => +p.level === i + 1)
+    return p ? +p.money : m
+  })
+  const draw = { issue: String(d.issue || ''), red, blue, money }
+  if (id === 'dlt' && d.issue && +d.issue < 26014) draw.old = true
+  if (id === 'ssq') draw.luckyPrizeActive = luckyStatus(d)
+  return draw
+}
+
+// 账本只存核奖所需的字段。旧版 draw 没有期号，早期大乐透/七星彩还可能套用了后来的固定奖。
+function recordDraw(id, issue, d) {
+  const { red, blue, money } = d
+  const source = Object.assign({}, d, { issue })
+  if ((id === 'dlt' && +issue < 19019 && money.length === 9) ||
+      (id === 'qxc' && oldQxc(issue) && !d.issue) ||
+      (id === 'ssq' && luckyStatus(source) && money.length < 7)) {
+    return parseDraw(id, source, red, blue)
+  }
+  const draw = { issue, red, blue, money }
+  if (id === 'ssq') draw.luckyPrizeActive = luckyStatus(source)
+  return draw
+}
+
 const ZONES = { ssq: '红球+蓝球', dlt: '前区+后区', qxc: '前 6 位对位+后区', plw: '5 位按位' }
 const commas = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 // 一期开奖的奖级表：每级的中奖条件、单注奖金、全国中奖注数。金额以当期官方公布为准；没公布的用规则金额，浮动奖标「浮动」
 function prizeTable(id, d) {
-  const g = GAMES[id]
-  const table = d && d.old ? g.oldLevels : g.levels
+  d = d || {}
+  const { levels: table, base: fixed, consecutive } = rules(id, d)
   const conds = {}
-  Object.keys(table).forEach(k => { (conds[table[k]] = conds[table[k]] || []).push(k) })
+  if (consecutive) fixed.forEach((_, i) => { conds[i + 1] = ['连续命中 ' + (7 - i) + ' 位'] })
+  else Object.keys(table).forEach(k => { (conds[table[k]] = conds[table[k]] || []).push(k) })
   const pub = {}
-  ;((d && d.prizes) || []).forEach(p => { pub[p.level] = p })
+  ;(d.prizes || []).forEach(p => { pub[p.level] = p })
   const levels = Object.keys(conds).map(Number).concat(Object.keys(pub).map(Number)).filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => a - b)
-  const floating = lv => id !== 'plw' && lv <= 2
+  const floating = lv => id !== 'plw' && (lv <= 2 || (lv === 3 && table === DLT6))
   const rows = levels.map(lv => {
     const p = pub[lv]
-    const base = (BASE[id] || [])[lv - 1]
+    const base = (d.money && d.money[lv - 1]) || fixed[lv - 1]
     const cond = id === 'plw' ? '5 位全中' : conds[lv] ? conds[lv].join('、') : '按当期公告' // 福运奖等规则表里没有的级别
     let money
-    if (p && p.count === 0 && !p.money) money = floating(lv) ? '本期无人中' : commas(base || 0) + ' 元'
-    else if (p) money = commas(p.money) + ' 元'
-    else money = floating(lv) || !base ? '浮动' : commas(base) + ' 元'
+    if (p && p.money > 0) money = commas(p.money) + ' 元'
+    else if (base) money = commas(base) + ' 元'
+    else if (p && p.count === 0) money = '本期无人中'
+    else money = floating(lv) ? '浮动' : '待确认'
     return { level: lv, name: levelName(id, lv), cond, money, count: p ? commas(p.count) : '—', floating: floating(lv) }
   })
-  return { rows, zones: ZONES[id], published: !!(d && d.prizes && d.prizes.length) }
+  return { rows, zones: consecutive ? '7 位对位' : ZONES[id], published: !!(d.prizes && d.prizes.length) }
 }
 
 const PRESETS = {
@@ -522,12 +582,33 @@ function label(id, t) {
   return parts.join(' + ')
 }
 
+// 旧七星彩看最长连续命中。每位只区分中与不中，最多 128 种模式，避免展开全部复式。
+function consecutivePrizes(t, d) {
+  const positions = t.red.concat([back(t)])
+  const drawn = d.red.concat(back(d))
+  const hit = positions.map((s, i) => Number(s.indexOf(drawn[i]) >= 0))
+  const out = {}
+  for (let mask = 0; mask < 128; mask++) {
+    let ways = 1, run = 0, longest = 0
+    for (let i = 0; i < 7 && ways; i++) {
+      const match = mask & (1 << i)
+      ways *= match ? hit[i] : positions[i].length - hit[i]
+      run = match ? run + 1 : 0
+      longest = Math.max(longest, run)
+    }
+    const lv = 8 - longest
+    if (ways && longest >= 2) out[lv] = (out[lv] || 0) + ways
+  }
+  return out
+}
+
 // 兑奖：一注复式里各奖级中了几注 { 奖级: 注数 }。不展开成单式，直接按组合数算：
 //   球类：前区选 F 个、其中 hf 个开出，恰好中 i 个的子组合数 = C(hf, i)·C(F−hf, 前区个数−i)，后区同理再相乘
 //   数字类：每位 (没中的选法 + 中的选法·x) 连乘，x 的幂次 = 中了几位；后区同理
 function breakdown(id, t, d) {
   const g = GAMES[id]
-  const table = d.old ? g.oldLevels : g.levels
+  const { levels: table, consecutive } = rules(id, d)
+  if (consecutive) return consecutivePrizes(t, d)
   const out = {}
   const add = (f, b, n) => { const lv = table[f + '+' + b]; if (lv && n) out[lv] = (out[lv] || 0) + n }
   const hb = back(t).filter(n => back(d).indexOf(n) >= 0).length
@@ -546,18 +627,30 @@ function breakdown(id, t, d) {
   return out
 }
 
-// 兑奖结果：合计奖金、有没有浮动奖（金额未知）、文字（单式「六等奖 ¥5」，复式「五等奖×2、六等奖×6 ¥50」）
+// 兑奖结果：已知奖金、是否待确认、文字（单式「六等奖 ¥5」，复式「五等奖×2、六等奖×6 ¥50」）
 function prize(id, t, d) {
   const bd = breakdown(id, t, d)
-  let money = 0
+  let cents = 0
   let big = false
+  let unknown = false
   const parts = Object.keys(bd).sort((a, b) => a - b).map(lv => {
     const m = d.money[lv - 1] || 0
-    money += m * bd[lv]
+    cents += Math.round(m * 100) * bd[lv]
     big = big || !m
+    if (!m && (id === 'plw' || +lv > 2)) unknown = true
     return levelName(id, lv) + (bd[lv] > 1 ? '×' + bd[lv] : '')
   })
-  const text = parts.length ? parts.join('、') + (money ? ` ¥${money}` : '') + (big ? (money ? ' + 浮动奖' : ' 浮动奖') : '') : ''
+  const money = cents / 100
+  const note = unknown ? '奖金待确认' : '浮动奖'
+  let text = parts.length ? parts.join('、') + (money ? ` ¥${money}` : '') + (big ? (money ? ' + ' : ' ') + note : '') : ''
+  // 缺少福运奖状态，只影响确实能拆出 3+0 的票，不能把它当作未中奖。
+  if (id === 'ssq' && luckyStatus(d) === null) {
+    const hits = t.red.filter(n => d.red.includes(n)).length
+    if (hits >= 3 && t.red.length - hits >= 3 && back(t).some(n => !back(d).includes(n))) {
+      big = true
+      text += (text ? ' + ' : '') + '福运奖待确认'
+    }
+  }
   return { money, big, text }
 }
 
@@ -582,4 +675,4 @@ function text(id, t) {
   return front + (b.length ? ' + ' + (GAMES[id].kind === 'balls' ? b.join(' ') : many(b)) : '')
 }
 
-module.exports = { GAMES, IDS, NAMES, levelName, yuan, prizeTable, PRESETS, pickWith, pickMultiWith, mark, bets, isMulti, label, sizeInfo, breakdown, prize, level, selection, text, pad, range }
+module.exports = { GAMES, IDS, NAMES, levelName, yuan, prizeTable, recordDraw, PRESETS, pickWith, pickMultiWith, mark, bets, isMulti, label, sizeInfo, breakdown, prize, level, selection, text, pad, range, shuffle }

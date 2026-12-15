@@ -2,6 +2,11 @@
   "miniprogramRoot": "miniprogram/",
   "compileType": "miniprogram",
   "projectname": "ssq-cold",
-  "appid": "touristappid",
-  "setting": { "es6": true, "minified": true, "urlCheck": false }
+  "appid": "wxf542a1ac23227fe2",
+  "setting": {
+    "es6": true,
+    "minified": true,
+    "urlCheck": false,
+    "minifyWXML": true
+  }
 }
