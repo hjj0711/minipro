@@ -6,7 +6,7 @@ const tried = {} // 查不到的期号（比如填错）下拉时再查
 const checking = {} // 切 tab 和下拉刷新共用进行中的核奖请求
 
 Page({
-  data: { rows: [], stats: {}, quip: '', refreshing: false },
+  data: { rows: [], stats: {}, groups: [], expanded: false, quip: '', refreshing: false },
 
   onShow() { // 每次切到「我的」都兑一次奖
     const bar = this.getTabBar && this.getTabBar()
@@ -20,6 +20,7 @@ Page({
       this.setData({ refreshing: false }) // 收起 scroll-view 的下拉刷新
       const { pending, unconfirmed } = this.data.stats
       const title = pending ? `还有 ${pending} 期待开奖` : unconfirmed ? `还有 ${unconfirmed} 笔奖金待确认`
+        : this.data.stats.receipts ? '有派奖待核对实票'
         : this.data.rows.some(r => !r.verified) ? '已本地兑奖，联网后重试核奖' : '已全部兑奖'
       wx.showToast({ title, icon: 'none' })
     })
@@ -62,10 +63,26 @@ Page({
   render() {
     const { rows, stats } = records.view(records.all())
     stats.unconfirmed = rows.filter(r => r.awaiting).length
-    stats.rate = stats.unconfirmed ? '待确认' : stats.paid ? Math.round((stats.win / stats.paid) * 100) + '%' : '—'
+    stats.receipts = rows.filter(r => r.pendingReceipt).length
+    stats.rate = stats.unconfirmed || stats.receipts ? '待确认' : stats.paid ? Math.round((stats.win / stats.paid) * 100) + '%' : '—'
     const quip = stats.unconfirmed ? `${stats.unconfirmed} 笔奖金待确认，下拉可重新核奖。`
+      : stats.receipts ? `${stats.receipts} 笔派奖待核对。请按实际出票金额逐张确认。`
       : !stats.paid ? '' : stats.win >= stats.paid ? '大师恭喜：运气爆棚，宜见好就收。' : '大师提醒：钱包宜紧，理性购彩。'
-    this.setData({ rows, stats, quip })
+    this.setData({ rows, stats, quip, groups: records.compare(rows) })
+  },
+
+  onGroups() { this.setData({ expanded: !this.data.expanded }) },
+
+  onReceipt(e) {
+    const { id, index } = e.currentTarget.dataset
+    wx.showActionSheet({
+      alertText: '按该组号码所在的单张实票判断，分开的票不能相加',
+      itemList: ['单张实票满 20 元', '单张实票不足 20 元', '待核对，暂不计入'],
+      success: r => {
+        records.setReceipt(id, index, [true, false, null][r.tapIndex])
+        this.render()
+      },
+    })
   },
 
   onEntry() { wx.navigateTo({ url: '/pages/entry/entry' }) },

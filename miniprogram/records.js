@@ -1,16 +1,26 @@
 // 购买记录存在微信本地；核奖时仅发送彩种、期号和所选号码。
-const { GAMES, levelName, mark, bets, label, prize, recordDraw } = require('./games.js')
+const { GAMES, levelName, mark, bets, label, prize, recordDraw, breakdown, ssqBonus } = require('./games.js')
 
 const KEY = 'records'
 const all = () => wx.getStorageSync(KEY) || []
 const gameOf = r => r.game || 'ssq' // 最早的记录只有双色球，没存彩种
 
-// tickets: [{ red: [...], blue: [...] }]（单式或复式，格式见 games.js），source: 'pick' 机选 | 'manual' 自选
-function add(game, issue, tickets, source) {
+// source 区分小程序生成、手工录入、实体机选。旧记录不推断选号策略。
+function add(game, issue, tickets, source, strategy) {
   const list = all()
   const id = list.length ? Math.max(Date.now(), list[0].id + 1) : Date.now() // 同一毫秒加两条也不撞 id
-  wx.setStorageSync(KEY, [{ id, game, issue, tickets, source, at: Date.now() }].concat(list))
+  const row = { id, game, issue, tickets, source, at: Date.now() }
+  if (strategy) row.strategy = strategy
+  wx.setStorageSync(KEY, [row].concat(list))
   return id
+}
+
+function forIssue(game, issue) {
+  const out = []
+  for (const row of all()) if (gameOf(row) === game && String(row.issue) === String(issue)) {
+    for (const t of row.tickets) out.push({ red: t.red, blue: [].concat(t.blue) })
+  }
+  return out
 }
 
 // 这组号还在「我的」里吗：有记录编号按编号查；旧版本没存编号，按彩种 + 期号 + 号码内容查
@@ -20,6 +30,16 @@ function has(game, saved) {
 }
 
 function remove(id) { wx.setStorageSync(KEY, all().filter(r => r.id !== id)) }
+
+// 一笔记录可能分开出票，按票确认。保存资格而非改写服务端基本奖，避免刷新重复累加。
+function setReceipt(id, index, eligible) {
+  const list = all()
+  const r = list.find(item => item.id === id)
+  if (!r || gameOf(r) !== 'ssq' || !r.tickets[index]) return
+  if (!r.receipts) r.receipts = {}
+  r.receipts[index] = eligible
+  wx.setStorageSync(KEY, list)
+}
 
 // 开奖号和奖金一拿到就写进记录，以后不依赖只存最近 100 期的开奖缓存
 function settle(game, draws) {
@@ -75,12 +95,35 @@ function view(list) {
     const d = r.draw && !r.draw.issue ? recordDraw(game, r.issue, r.draw) : r.draw
     let won = 0
     let big = false // 至少一张票的奖金未确认
+    let pendingReceipt = false
+    const levels = {}
     const tickets = r.tickets.map((t, i) => {
       const res = r.result && r.result[i]
       const p = !d ? null : res ? serverPrize(game, res) : prize(game, t, d)
-      if (p) { won += p.money; big = big || p.big }
+      let receipt = ''
+      if (p) {
+        const counts = res ? res.prizes.reduce((out, item) => {
+          out[item.level] = item.count
+          return out
+        }, {}) : breakdown(game, t, d)
+        for (const lv in counts) if (counts[lv]) levels[lv] = (levels[lv] || 0) + counts[lv]
+        const extra = game === 'ssq' && ssqBonus(r.issue, counts)
+        if (extra) {
+          const eligible = r.receipts && r.receipts[i]
+          if (eligible === true) {
+            won += extra
+            receipt = '已计派奖 +¥' + extra + ' · 修改'
+          } else if (eligible === false) receipt = '单票未满 20 元 · 修改'
+          else {
+            receipt = '核对单张实票 · 派奖 ¥' + extra + ' 未计入'
+            pendingReceipt = true
+          }
+        }
+        won += p.money
+        big = big || p.big
+      }
       const n = bets(game, t)
-      return Object.assign(mark(game, t, d), { prize: p ? p.text : '', multi: n > 1, label: label(game, t), bets: n, cost: n * 2 })
+      return Object.assign(mark(game, t, d), { prize: p ? p.text : '', receipt, multi: n > 1, label: label(game, t), bets: n, cost: n * 2 })
     })
     const n = r.tickets.reduce((sum, t) => sum + bets(game, t), 0) // 复式按实际注数算钱
     const cost = n * 2
@@ -90,7 +133,10 @@ function view(list) {
     if (d) { stats.paid += cost; stats.win += won } else waiting[game + r.issue] = 1
     return {
       wonText: big ? (won ? `中奖 ¥${won} + 待确认` : '奖金待确认') : won ? `中奖 ¥${won}` : '',
-      awaiting: big, verified: verified(r),
+      awaiting: big, verified: verified(r), pendingReceipt, levels,
+      strategy: r.strategy || null,
+      sourceLabel: r.strategy ? r.strategy.name + ' v' + r.strategy.version + (r.strategy.filtered ? ' · 有条件' : '')
+        : r.source === 'machine' ? '实体机选' : r.source === 'manual' ? '手动录入' : '小程序生成（旧版）',
       id: r.id, game, name: GAMES[game].name, kind: GAMES[game].kind, issue: r.issue, source: r.source,
       n, multi: tickets.some(t => t.multi), cost, tickets, draw: d && mark(game, d, null), won, at: `${at.getMonth() + 1}-${at.getDate()}`,
     }
@@ -99,4 +145,26 @@ function view(list) {
   return { rows, stats }
 }
 
-module.exports = { all, gameOf, add, has, remove, settle, confirmed, verified, setResult, view }
+// 同一策略同一期分几次记账只计算一期。金额口径为已开奖的已知奖金。
+function compare(rows) {
+  const groups = new Map()
+  for (const r of rows) {
+    if (!r.draw) continue
+    if (r.awaiting && !Object.keys(r.levels).length) continue // 福运奖状态未知，不能当作落空
+    const key = r.name + ' · ' + r.sourceLabel + (r.multi ? ' · 复式' : ' · 单式')
+    if (!groups.has(key)) groups.set(key, { key, draws: new Set(), hits: new Set(), cost: 0, win: 0, levels: {} })
+    const group = groups.get(key)
+    group.draws.add(r.issue)
+    if (Object.keys(r.levels).length) group.hits.add(r.issue)
+    group.cost += r.cost
+    group.win += r.won
+    for (const lv in r.levels) group.levels[lv] = (group.levels[lv] || 0) + r.levels[lv]
+    group.game = r.game
+  }
+  return Array.from(groups.values(), g => ({
+    key: g.key, draws: g.draws.size, hits: g.hits.size, cost: g.cost, win: g.win,
+    levels: Object.keys(g.levels).map(lv => levelName(g.game, lv) + '×' + g.levels[lv]).join('、'),
+  }))
+}
+
+module.exports = { all, gameOf, add, forIssue, has, remove, settle, confirmed, verified, setResult, setReceipt, compare, view }

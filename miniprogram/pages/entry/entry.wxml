@@ -75,6 +75,10 @@
     </view>
   </view>
 
+  <view class="card issue-row">
+    <view><view class="card-title">实体店机选</view><text class="muted">仅当本次号码全部由终端机选时勾选</text></view>
+    <switch checked="{{machine}}" bindchange="onMachine" aria-label="实体店机选" />
+  </view>
   <button class="btn-primary" hover-class="pressed" bindtap="onSave">保存记录{{cur || total ? ' · ¥' + (total + (cur ? cur.bets : 0)) * 2 : ''}}</button>
   <view class="muted note">保存时包含当前已填好的号码 · 仅记录在本机</view>
 </view>

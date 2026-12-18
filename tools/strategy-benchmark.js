@@ -44,7 +44,6 @@ function validate(g, id, c, tickets) {
 
 const mean = x => +(x / repeats).toFixed(5)
 const totals = { 0: 0, 3: 0, 4: 0 }
-seeded(1, () => G.GAMES.ssq.pick(1)) // 先预热冷门阈值，保证新旧方案同种子
 for (const [id, tests] of Object.entries(scenarios)) {
   const g = G.GAMES[id]
   const summary = []

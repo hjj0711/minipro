@@ -33,7 +33,7 @@ const EXTRA = { // 各彩种主题签
 // 策略说明：计算步骤、适用范围和回测数据
 const ALGO = {
   ssq: {
-    how: ['无条件单式：蓝球错开，任意两注红球尽量只共用 1 个号或不共用。', '红球优先从模型估计人气最低的 5% 里抽，凑不出再逐级放宽。', '有条件时只在可选范围内替换，重新计算整批覆盖，增加才采用。'],
+    how: ['蓝球随机错开，优先选择本期未覆盖的号码。', '红球尽量两两只共用 1 个号或不共用。默认策略不看人气。', '条件选号只在合法范围内优化。已记账复式中的单注也会去重。'],
     effect: '蓝球错开、红球少重复，可以减少同一批号码的中奖范围重叠。冷门只表示模型估计选这些号的人少，不会提高单注头奖概率，也不保证分到更多奖金。',
   },
   dlt: {
@@ -45,35 +45,41 @@ const ALGO = {
     effect: '单注中奖概率不变。无条件 10 注单式覆盖全部 1,500 万种开奖中的 1,078.8 万种，至少中一注常规奖的概率为 71.92%。',
   },
   plw: {
-    how: ['5 位每位 0–9，均匀随机', '同一批号码不重复', '复式：随机挑几位多选，所有排列都买下'],
+    how: ['每位从 0–9 均匀随机抽取。', '同一批、本期已记账的号码不重复。', '复式按每个位置的数字个数相乘计算注数。'],
     effect: '固定 10 万元、不分奖。任意不重复的 k 注，「至少中一注」的概率都精确等于 k/100000，期望也一样，换选号方式改变不了。',
   },
 }
-// k 注「至少中一注」的精确概率：双色球是定理 P*(k)；大乐透是模板值；七星彩是拉丁覆盖精确值
-const TPL = require('../../dlt_templates.js')
-// 七星彩：拉丁覆盖（k=11–14 用均衡模板）+ 后区不重复的精确 P（全枚举 1500 万）；每次出码都是同一个值
-const QXC_P = [0, 0.08146, 0.160789, 0.237992, 0.313072, 0.386033, 0.45688, 0.525616, 0.592245, 0.656772, 0.7192, 0.779155, 0.837213, 0.893374, 0.947634, 1]
-const EXACT = {
-  ssq: k => (k >= 16 ? 1 : 1 - (16 - k) / 16 * (1 - k * 5428 / 1107568)),
-  dlt: k => TPL.t[k].p,
-  qxc: k => (k >= 15 ? 1 : QXC_P[k]),
+function replayNote(id) {
+  const s = STATS.games[id]
+  return `历史模拟 ${s.from}–${s.to}，每期 ${STATS.repeat} 批。统计每批至少一注中奖，不代表盈利或预测。分批先记录前一批。对照为同额独立随机单式。`
 }
-const pct = x => Math.round(x * 1000) / 10 + '%'
-const wan = n => (n >= 1e4 ? Math.round(n / 1e3) / 10 + ' 万' : String(n))
+
+function replayRows(id, key) {
+  const s = STATS.games[id]
+  const pct = hits => Number((hits * 100 / (s.draws * STATS.repeat)).toFixed(id === 'plw' ? 4 : 2)) + '%'
+  return s.cases.map(c => ({
+    k: c.label + (c.label === '5' || c.label === '10' ? ' 注' : '') + ' · ¥' + 2 * c.bets,
+    v: pct(c.hits[key]), ref: '随机 ' + pct(c.hits.machine) + (c.hits.shape != null ? ' · 同规格 ' + pct(c.hits.shape) : ''),
+  }))
+}
 
 function algoInfo(id, strategy) {
   const g = GAMES[id]
+  if (strategy.key === 'random') return {
+    title: strategy.name, how: ['不使用冷热评分或覆盖模板。', '有条件时从符合条件的组合中抽取。与已记账复式的子注也去重。'],
+    rows: [], effect: strategy.hint, foot: '页面对照使用每注独立随机的理论概率，实际出号会去重。',
+  }
   if (strategy.key === 'cold') {
     const ssq = id === 'ssq'
     return {
       title: strategy.name,
       how: [
-        ssq ? '按历史销量、四等奖和六等奖注数估计号码人气，考虑与上期的重号。'
+        ssq ? '按历史销量、四等奖注数和上期重号估计红球人气。蓝球不按固定顺序选择。'
           : '用历史销量和 4+1 中奖注数估计人气，考虑重号、间隔、连号、同尾和奇偶分布。',
         '无条件单式在 6 批同规格的候选中选平均人气分较低的一批。有条件时只在符合条件的号码里比较。',
         '复式比较子注的平均人气分，不增加注数。',
       ],
-      rows: [], effect: strategy.hint, foot: '人气是模型估计，并非实际购买人数。开奖仍是随机的。',
+      rows: replayRows(id, 'cold'), effect: strategy.hint, foot: replayNote(id) + '人气不是实际购买人数。',
     }
   }
   if (+strategy.key) {
@@ -89,25 +95,11 @@ function algoInfo(id, strategy) {
       foot: '目标奖级的覆盖增加时，其他奖级的覆盖也可能下降。不能预测开奖号码。',
     }
   }
-  const s = STATS.games[id]
-  const t = s.theory
-  const rows = []
-  if (id === 'plw') { // 每注十万分之一，百分比没意义：直接比中了几注
-    const hits = r => Math.round(r.fixedReturn * r.tickets * 2 / 1e5)
-    rows.push({ k: `${wan(s.algo.tickets)}注回测`, v: `中奖 ${hits(s.algo)} 注` })
-    rows.push({ k: '同注数对照', v: `机选 ${hits(s.random)} 注 · 理论 ${Math.round(t.win * s.algo.tickets)} 注` })
-    rows.push({ k: '单注中奖率', v: `1 / ${wan(t.jackpot)}` })
-  } else {
-    const ex = EXACT[id] // 双色球 / 大乐透 / 七星彩：精确值（全枚举），排列5 另算
-    rows.push({ k: '10 注至少中一注', v: pct(ex(10)), ref: '机选 ' + pct(1 - Math.pow(1 - ex(1), 10)) })
-    rows.push({ k: '单注中奖率', v: `1 / ${t.winOneIn}`, ref: '与机选相同' })
-    rows.push({ k: '单注头奖概率', v: `1 / ${wan(t.jackpot)}` })
-  }
-  rows.push({ k: '复式兑奖核对', v: `${wan(s.verify.bets)}注逐注一致` })
-  const scope = `概率按无条件单式精确计算后取近似值${id === 'ssq' ? '，不含福运奖' : ''}。实际出号另算整批覆盖。`
+  const t = STATS.games[id].theory
   return {
-    title: strategy.name, how: ALGO[id].how, effect: ALGO[id].effect, rows,
-    foot: `${scope}回测 ${s.from}–${s.to} 期，共 ${s.draws} 期，每期 ${STATS.perDraw} 注，重复 ${STATS.repeat} 次。理性购彩。`,
+    title: strategy.name, how: ALGO[id].how, effect: ALGO[id].effect,
+    rows: [{ k: '理论单注头奖概率', v: '1 / ' + t.jackpot }, ...replayRows(id, 'any')],
+    foot: replayNote(id) + '本批结果卡展示的是理论概率。复式另列同规格机选。理性购彩。',
   }
 }
 
@@ -352,15 +344,26 @@ module.exports = id => {
       if (this.data.condOn && (errors.length || !this.data.cinfo.ok)) return wx.showToast({ title: '条件有问题，看看提示', icon: 'none' })
       const { strategy, mf, mb, mp, count } = this.data
       const active = useCond ? cond : null
-      const tickets = multi ? [Strategy.multi(id, mf, mb, mp, latest, active, strategy.key)]
-        : Strategy.pick(id, count, latest, active, strategy.key)
-      if (!tickets[0]) return wx.showToast({ title: '没有满足条件的号码', icon: 'none' })
+      const issue = this.data.next && this.data.next.issue
+      if (!issue) return wx.showToast({ title: '请先刷新期号', icon: 'none' })
+      const previous = records.forIssue(id, issue)
+      const last = this.data.saved
+      const make = prior => multi
+        ? [Strategy.multi(id, mf, mb, mp, latest, active, strategy.key, { previous: prior })]
+        : Strategy.pick(id, count, latest, active, strategy.key, { previous: prior })
+      // 同期未记账的上一批只用于换号，绝不计为已买或占满有限的条件空间。
+      const reroll = !active && !previous.length && last && last.issue === issue && !last.bought
+      let tickets = make(reroll ? last.tickets.map(t => ({ red: t.red, blue: [].concat(t.blue) })) : previous)
+      if (reroll && (!tickets[0] || (!multi && tickets.length < count))) tickets = make(previous)
+      if (!tickets[0]) return wx.showToast({ title: '未找到符合条件且与本期记录不重复的号码', icon: 'none' })
       if (multi && (!this.data.mi.bets || bets(id, tickets[0]) !== this.data.mi.bets)) return wx.showToast({ title: '复式注数不符，请检查条件', icon: 'none' })
       if (!multi && tickets.length < this.data.count) wx.showToast({ title: `条件下只有 ${tickets.length} 注不同的号`, icon: 'none' })
       const d = new Date()
       const saved = {
-        strategy: strategy.name, coverage: Strategy.summary(id, tickets, strategy.key),
-        tickets, sign: sign(), issue: this.data.next.issue, at: `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+        strategy: strategy.name, coverage: Strategy.summary(id, tickets, strategy.key, previous),
+        meta: { name: strategy.name, key: strategy.key, version: Strategy.VERSION, mode: this.data.mode,
+          filtered: !!active, batch: previous.length > 0, modelIssue: strategy.key === 'cold' ? Strategy.modelIssue(id) : '' },
+        tickets, sign: sign(), issue, at: `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
         bets: tickets.reduce((n, t) => n + bets(id, t), 0), label: multi ? this.data.mi.label : '', // 如「8+1 复式」「每位2个」
       }
       this.setData({ saved, shown: tickets.map(show), scrollInto: '' }, () => this.setData({ scrollInto: 'result' })) // 出完直接滚到号码（先清空，每次都能触发）
@@ -370,20 +373,24 @@ module.exports = id => {
 
     onBuy() {
       const s = this.data.saved
-      const issue = this.data.next.issue
-      const stale = s.issue < issue // 号是之前出的，那期已经开奖：只能记到下一期
-      wx.showModal({
-        title: stale ? '这期已开奖' : '确认已购买',
-        content: (stale ? `这组号是为第 ${s.issue} 期出的，该期已开奖。将记到下一期：` : '')
-          + `${g.name} 第 ${issue} 期 · ${s.label ? s.label + ' · ' : ''}${s.bets} 注 · 共 ${s.bets * 2} 元。记录后开奖自动兑奖。`,
-        confirmText: stale ? '记到下一期' : '确认记录',
+      if (!s || s.bought || !this.data.next) return
+      const next = this.data.next.issue
+      const confirm = issue => wx.showModal({
+        title: '确认已购买',
+        content: `${g.name} 第 ${issue} 期 · ${s.label ? s.label + ' · ' : ''}${s.bets} 注 · 共 ${s.bets * 2} 元。请核对实际票面期号。`,
+        confirmText: '确认记录',
         success: r => {
-          if (!r.confirm) return
-          const recordId = records.add(id, issue, s.tickets, 'pick')
+          if (!r.confirm || this.data.saved.bought) return
+          const recordId = records.add(id, issue, s.tickets, 'pick', s.meta)
           this.setData({ 'saved.bought': true, 'saved.issue': issue, 'saved.recordId': recordId })
-          wx.setStorageSync(KEY, this.data.saved) // 防止重开后重复记录
+          wx.setStorageSync(KEY, this.data.saved)
           wx.showToast({ title: '已记录' })
         },
+      })
+      if (!s.issue || s.issue === next) return confirm(next)
+      wx.showActionSheet({
+        itemList: ['补录原期 ' + s.issue, '记录到 ' + next],
+        success: r => confirm(r.tapIndex === 0 ? s.issue : next),
       })
     },
 

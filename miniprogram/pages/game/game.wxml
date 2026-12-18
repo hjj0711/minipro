@@ -76,7 +76,7 @@
         <text wx:for="{{strategies}}" wx:key="key" class="strategy {{strategy.key === item.key ? 'selected' : ''}}"
           aria-role="tab" aria-selected="{{strategy.key === item.key}}" data-key="{{item.key}}" bindtap="onStrategy">{{item.name}}</text>
       </view>
-      <text class="how">{{mode === 'multi' && strategy.key !== 'cold' ? '复式只切换查看的奖级。同一规格换号，覆盖概率不变。' : strategy.hint}}</text>
+      <text class="how">{{mode === 'multi' && strategy.key !== 'cold' ? '固定规格换号不改变中奖概率。复式子注相关，请留意与同金额随机单式的差别。' : strategy.hint}}</text>
     </block>
     <text class="how" wx:else>每位随机选数，同批号码不重复。</text>
 
@@ -199,6 +199,8 @@
     <text class="muted result-sub">{{saved.label || '单式'}} · {{saved.bets}} 注 × 2 元{{saved.strategy ? ' · ' + saved.strategy : ''}} · {{saved.at}}</text>
     <view class="coverage" wx:if="{{saved.coverage}}">
       <text class="coverage-rate">{{saved.coverage.text}}</text>
+      <text class="compare" wx:if="{{saved.coverage.compare}}">{{saved.coverage.compare}}</text>
+      <text class="compare" wx:if="{{saved.coverage.combined}}">{{saved.coverage.combined}}</text>
       <text class="muted">{{saved.coverage.detail}}</text>
     </view>
     <text class="sign" wx:if="{{saved.sign}}">批注：{{saved.sign}}</text>
@@ -243,6 +245,7 @@
               <text class="muted">{{item.count}}{{item.count === '—' ? '' : ' 注'}}</text>
             </view>
           </view>
+          <text class="sheet-effect" wx:if="{{prize.bonus}}">{{prize.bonus}}</text>
           <text class="muted sheet-foot">基本投注，税前金额。优先显示当期公告，缺失的固定奖按规则估算。{{pool ? '开奖后奖池 ' + pool.text + '。' : ''}}结果以官方公告为准。</text>
         </view>
         <view class="sheet-content" wx:else>
@@ -250,6 +253,7 @@
             <text class="ordinal">{{index + 1}}</text><text>{{item}}</text>
           </view>
           <text class="sheet-effect">{{info.effect}}</text>
+          <text class="muted" wx:if="{{info.rows.length}}">历史模拟 · 每批至少中一注</text>
           <view class="stat-row" wx:for="{{info.rows}}" wx:key="k">
             <text class="stat-key">{{item.k}}</text>
             <view class="stat-result"><text class="stat-v">{{item.v}}</text><text class="muted" wx:if="{{item.ref}}">{{item.ref}}</text></view>

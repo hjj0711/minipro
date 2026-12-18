@@ -27,7 +27,7 @@ Page({
     const c = draws.cached(id)
     const latest = draws.cachedLatest(id) || (c && c.list[0])
     this.setData({
-      id, list: [], shown: [],
+      id, list: [], shown: [], machine: false,
       g: { kind: g.kind, front: g.front, back: g.back, backMax: g.pool[1] - 1, labels: g.multi.labels, frontMax: g.multi.front[1], backMaxPick: g.multi.back[1] },
       issue: draws.nextInfo(id, latest, draws.cachedNext(id)).issue,
       reds: board(g.pool[0]), blues: board(g.pool[1]), redCount: 0, blueCount: 0, // 球类：选号盘
@@ -44,6 +44,7 @@ Page({
     this.setData({ issue, 'g.backMax': max }, () => this.preview())
   },
   onDigits(e) { this.setData({ digitsText: e.detail.value }, () => this.preview()) },
+  onMachine(e) { this.setData({ machine: e.detail.value }) },
   onBack(e) { this.setData({ backText: e.detail.value }, () => this.preview()) },
 
   preview() { // 选号盘 / 输入框下方实时显示：单式还是几加几复式、多少注多少钱
@@ -129,7 +130,7 @@ Page({
       confirmText: '确认记录',
       success: r => {
         if (!r.confirm) return
-        records.add(id, issue, list, 'manual')
+        records.add(id, issue, list, this.data.machine ? 'machine' : 'manual')
         wx.showToast({ title: '已记录' })
         setTimeout(() => wx.navigateBack(), 600)
       },

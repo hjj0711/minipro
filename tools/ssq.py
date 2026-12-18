@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""双色球：最优出码算法与逐期回测。
+"""双色球：历史人气模型研究工具。小程序实际策略请用 node tools/backtest.js 回测。
 
 开奖是均匀随机的，任何算法的单注中奖概率都一样。本算法只优化两件可验证的事：
   1. 中奖时分到更多钱：用历史四等奖中奖人数，学出每组红球有多少人买
-     （33 个号码 + 与上期重号个数），只出最冷门的 5% 组合；蓝球从最冷门的取起（10 注即最冷门的 10 个）。
+     （33 个号码 + 与上期重号个数），只出最冷门的 5% 组合；蓝球随机错开。
      参数来自 study.py 的 362 组配置搜索，2010-2019 选出、2020 年后留出数据确认。
   2. 每期至少中一注的概率更高：同一期的多注蓝球互不重复。
 回测时每期只用之前的数据训练（每 50 期重训一次），不偷看结果。
@@ -100,7 +100,8 @@ def picker(model, prev_red):
             red = sorted(random.sample(range(1, 34), 6))
             if score(red) <= cut:
                 reds.append(red)
-        return list(zip(reds, (blues * (k // 16 + 1))[:k]))
+        order = random.sample(blues, len(blues))
+        return list(zip(reds, (order * (k // 16 + 1))[:k]))
     return pick_set
 
 
@@ -188,7 +189,7 @@ def check():
         assert level(red, blue, d) == want, (red, blue, want)
     assert [round(v, 6) for v in solve([[2, 1], [1, 3]], [3, 5])] == [0.8, 1.4]
     tickets = picker(([0] * 33, 0, list(range(16, 0, -1))), [1, 2, 3, 4, 5, 6])(10)
-    assert [b for _, b in tickets] == list(range(16, 6, -1))
+    assert len({b for _, b in tickets}) == 10 and all(1 <= b <= 16 for _, b in tickets)
 
 
 if __name__ == '__main__':
@@ -215,7 +216,7 @@ if __name__ == '__main__':
             f.write('// 由 tools/ssq.py model 生成，勿手改\nmodule.exports = ' + json.dumps(out) + '\n')
         print(f'模型已更新：截至 {out["issue"]} 期（{out["date"]}）→ {os.path.normpath(path)}')
     elif a.cmd == 'gen':
-        print(f'基于截至 {draws[-1]["issue"]} 期的数据，为下一期出 {a.n} 注（最冷门 5% 组合、冷门蓝球不重复）：')
+        print(f'基于截至 {draws[-1]["issue"]} 期的数据，为下一期出 {a.n} 注（最冷门 5% 组合、蓝球随机错开）：')
         for red, blue in picker(train(draws), draws[-1]['red'])(a.n):
             print(' ', fmt(red, blue))
     else:

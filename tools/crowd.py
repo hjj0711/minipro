@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -59,6 +60,24 @@ def rank(values):
     return (np.searchsorted(ordered, values, 'left') + np.searchsorted(ordered, values, 'right')) / 2
 
 
+def rolling(game, rows):
+    """For draw i, fit only the 500 observations ending at i - 1."""
+    extended = game == 'dlt'
+    x, y, models = [], [], []
+    for prev, d in zip(rows, rows[1:]):
+        if len(x) >= 500:
+            weights, _ = fit(np.array(x[-500:], dtype=float), np.array(y[-500:]), extended)
+            model = {'issue': prev['issue'], 'weights': weights.round(10).tolist()}
+            if not extended:
+                model['repeat'] = model['weights'].pop()
+            models.append(model)
+        x.append(features(game, d, prev, extended))
+        level = 5 if extended and d['issue'] < '26014' else 4
+        count = next(p['count'] for p in d['prizes'] if p['level'] == level)
+        y.append(math.log((count + .5) * 1e6 / d['sales']))
+    return models
+
+
 def compare(folder, game):
     data = list(samples(folder, game))
     y = np.array([target for _, _, target in data])
@@ -90,9 +109,15 @@ def compare(folder, game):
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
-    cli.add_argument('folder', type=Path)
+    cli.add_argument('folder', type=Path, nargs='?')
+    cli.add_argument('--rolling', choices=['ssq', 'dlt'])
     cli.add_argument('--write-dlt', action='store_true')
     args = cli.parse_args()
+    if args.rolling:
+        print(json.dumps(rolling(args.rolling, json.load(sys.stdin)), allow_nan=False))
+        sys.exit()
+    if not args.folder:
+        cli.error('需要给出数据目录或使用 --rolling')
     models = {g: compare(args.folder, g) for g in ['ssq', 'dlt']}
     if args.write_dlt:
         if not models['dlt']:

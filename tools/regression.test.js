@@ -240,6 +240,81 @@ test('策略：按彩种记忆，切换不会改写之前的结果，恢复默�
   assert.equal(page(gamePage('plw')).data.strategies.length, 0)
 })
 
+test('四彩页面：出 5 注、记账、重开、再出 5 注。切期时不把上期算入覆盖', () => {
+  for (const id of G.IDS) {
+    const issue = id === 'ssq' ? '2026145' : '26145'
+    const open = () => {
+      const pageObj = page(gamePage(id))
+      pageObj.onLoad()
+      pageObj.setData({ next: { issue }, count: 5 })
+      return pageObj
+    }
+    const p = open()
+    p.onPick()
+    p.onBuy()
+    modals.pop().success({ confirm: true })
+    assert.equal(R.all()[0].strategy.key, 'any')
+    assert.equal(R.all()[0].strategy.version, '2')
+    const other = open()
+    other.onPick()
+    const batch = other.data.saved
+    assert(batch.coverage.combined.includes('10 注'))
+    assert(batch.coverage.compare.includes('随机单式'))
+    const both = R.forIssue(id, issue).concat(batch.tickets)
+    assert.equal(new Set(both.map(t => G.text(id, t))).size, 10)
+    if (['ssq', 'qxc'].includes(id)) assert.equal(new Set(both.map(t => t.blue[0])).size, 10)
+    other.setData({ next: { issue: String(+issue + 1) } })
+    wx.showActionSheet = o => o.success({ tapIndex: 0 })
+    other.onBuy()
+    modals.pop().success({ confirm: true })
+    assert.equal(R.all()[0].issue, issue)
+    other.onPick()
+    assert(!other.data.saved.coverage.combined)
+    assert(!other.data.saved.meta.batch)
+  }
+})
+
+test('实票资格：不能把同一期多张票自动凑满 20 元，修改和服务端复核不重复计奖', () => {
+  const issue = '2026145'
+  const draw = G.GAMES.ssq.parse({ issue, redBalls: [4,9,10,14,22,32], blueBall: 10, luckyPrizeActive: false })
+  const ticket = { red: ['01','02','03','05','06','07'], blue: ['10'] }
+  const id = R.add('ssq', issue, Array(10).fill(ticket), 'pick')
+  R.settle('ssq', [draw])
+  const mine = page('mine')
+  mine.render()
+  assert.equal(mine.data.stats.win, 50)
+  assert.equal(mine.data.stats.receipts, 1)
+  assert.equal(mine.data.stats.rate, '待确认')
+  wx.showActionSheet = o => o.success({ tapIndex: 0 })
+  mine.onReceipt({ currentTarget: { dataset: { id, index: 0 } } })
+  assert.equal(mine.data.stats.win, 55)
+  R.setResult(id, Array(10).fill({ ticketCount: 1, totalMoney: 5, prizes: [{ level: 6, count: 1 }] }))
+  mine.render()
+  assert.equal(mine.data.stats.win, 55)
+  for (let i = 0; i < 10; i++) R.setReceipt(id, i, false)
+  mine.render()
+  assert.equal(mine.data.stats.win, 50)
+  assert.equal(mine.data.stats.receipts, 0)
+  assert.equal(G.ssqBonus('2026127', { 6: 1 }), 0)
+  assert.equal(G.ssqBonus('2026145', { 6: 3, 2: 2 }), 112059)
+  assert.equal(G.ssqBonus('2026146', { 6: 1 }), 0)
+})
+
+test('账本：同一期两批合计一次命中，实体机选独立分组，未开奖不参与', () => {
+  const issue = '26338'
+  const winning = { red: ['8','6','4','5','0'], blue: [] }
+  const miss = { red: ['8','6','4','5','1'], blue: [] }
+  const meta = { name: '随机出码', key: 'any', version: '2' }
+  R.add('plw', issue, [miss], 'pick', meta)
+  R.add('plw', issue, [winning], 'pick', meta)
+  R.add('plw', issue, [miss], 'machine')
+  R.add('plw', '26339', [miss], 'machine')
+  const groups = R.compare(R.view(R.settle('plw', [{ ...winning, issue, money: [100000] }])).rows)
+  assert.equal(groups.length, 2)
+  assert.equal(groups[0].key.includes('实体机选'), true)
+  assert.deepEqual(groups.map(x => [x.draws,x.hits,x.cost,x.win]), [[1,0,2,0],[1,1,4,100000]])
+})
+
 test('手工录入：已加入的七星彩改回旧期后，末位 10–14 不能保存', () => {
   const p = page('entry')
   p.use('qxc')

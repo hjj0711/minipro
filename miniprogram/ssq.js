@@ -1,4 +1,4 @@
-// 最优出码：均匀随机抽红球，只留人气分 <= cut 的组合（最冷门 5%）；蓝球按冷门顺序，同批不重复。
+// 红球错开；m=null 不使用人气模型。蓝球无放回随机，优先本期尚未覆盖的号码。
 // weights / repeat / cut / blues 由 tools/ssq.py model 训练好写进 model.js。
 const M = require('./model.js')
 
@@ -28,7 +28,7 @@ function table(m) {
   return t
 }
 
-// 同一批：蓝球按冷门顺序不重复；红球组合两两最多共用 1 个号（「两两交集 ≤1」）。
+// 同一批：蓝球不重复；红球组合两两最多共用 1 个号（「两两交集 ≤1」）。
 // 精确枚举证明（tools/exact/）：蓝球不同 + 红球两两交集 ≤1 时，k 注（k ≤ 16）「至少中一注」的概率达到理论最大值
 //   P*(k) = 1 − (16−k)/16 · (1 − k·5428/1107568)，再好的选法也不可能更高；k ≥ 16 蓝球全覆盖必中末等奖。
 // 这不改变单注中奖概率，也不改变期望（期望对任何选法都一样），只是让同一批的注不扎堆、少「一起不中」。
@@ -47,14 +47,32 @@ function cuts(m) { // 各级冷门线：model 自带 5% 线；10%、20% 线抽�
   }
   return c
 }
-function pick(k, m = M) {
-  const t = table(m)
-  const cut = cuts(m)
+function blueOrder(previous) {
+  const a = Array.from({ length: 16 }, (_, i) => i + 1)
+  for (let i = 15; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const v = a[i]; a[i] = a[j]; a[j] = v
+  }
+  const used = new Uint32Array(17)
+  for (const t of previous) for (const x of t.blue) used[+x]++
+  return a.sort((x, y) => used[x] - used[y])
+}
+function pick(k, m = M, previous = []) {
+  const t = m ? table(m) : new Float64Array(34)
+  const cut = m ? cuts(m) : [Infinity]
+  const blues = blueOrder(previous)
   const box = new Int8Array(33)
   const out = []
   const used = new Int16Array(34) // 本批每个号码已出现的次数
   const seen = new Set()
   const cover = new Uint8Array(34 * 34) // cover[x*34+y] = 1：号码对 (x, y) 已在本批某注里
+  const occupy = red => {
+    for (const x of red) {
+      used[x]++
+      for (const y of red) cover[x * 34 + y] = 1
+    }
+  }
+  for (const old of previous) occupy(old.red.map(Number))
   let lv = 0 // 当前冷门级别（只放宽不收紧）
   let stuck = false
   // 随机构造一注：洗牌顺序逐个试号，和已选号组成「已被占用的号码对」就跳过 → 新注和本批每注最多共用 1 个号。
@@ -83,7 +101,7 @@ function pick(k, m = M) {
     let best = null
     let bestKey = Infinity
     while (!best && !stuck && lv < cut.length) {
-      for (let tries = 0, n = 0; tries < BUDGET && n < CAND; tries++) {
+      for (let tries = 0, n = 0; tries < (m || !previous.length ? BUDGET : 100) && n < (m ? CAND : 3); tries++) {
         const red = draw(cut[lv])
         if (!red || seen.has(red.join()) || clash(red)) continue
         n++
@@ -93,7 +111,7 @@ function pick(k, m = M) {
       }
       if (!best) lv++
     }
-    if (!best) { // 兜底（k > 16 才会到这里）：全部组合里挑冲突最少的，组合仍不重复；之后的注直接走兜底
+    if (!best) { // 已选号码过多时，退化为最小冲突；整注重复由策略层再排除。
       stuck = true
       let bad = Infinity
       for (let tries = 0; tries < 500 || !best; tries++) {
@@ -104,18 +122,15 @@ function pick(k, m = M) {
       }
     }
     seen.add(best.join())
-    for (let i = 0; i < 6; i++) {
-      used[best[i]]++
-      for (let j = 0; j < 6; j++) cover[best[i] * 34 + best[j]] = 1
-    }
-    out.push({ red: best, blue: m.blues[out.length % 16] })
+    occupy(best)
+    out.push({ red: best, blue: blues[out.length % 16] })
   }
   return out
 }
 
 // 复式：R 个红球 × B 个蓝球，买下全部 C(R,6)×B 注。
 // 打分逐号相加，所以全部 C(R,6) 个子组合的平均分 = 6/R × 这 R 个号的分之和；
-// 要求这个平均分也落在单式的冷门线以下，蓝球取最冷的 B 个。
+// 要求这个平均分也落在单式的冷门线以下，蓝球无放回抽取。
 // ponytail: 用平均分近似「平均分奖人数」（人数 ∝ e^分，严格该比 e^分 的平均）；R 越大越难全冷，取尝试中最冷的一组
 function pickMulti(R, B, m = M, opt = {}) { // opt.sample：自定义抽法（带条件时只在胆码 + 杀号范围内抽）
   let best = null
@@ -125,7 +140,7 @@ function pickMulti(R, B, m = M, opt = {}) { // opt.sample：自定义抽法（�
     if (!best || avg < best.avg) best = { red, avg }
     if (avg <= m.cut) break
   }
-  return { red: best.red, blue: m.blues.slice(0, B) }
+  return { red: best.red, blue: blueOrder([]).slice(0, B) }
 }
 
 // 随机 6 红球的人气分（含与上期重号项）抽 N 个、升序；用来定冷门线。

@@ -86,7 +86,7 @@
   font-size: 26rpx; color: var(--ink); text-align: center; border-radius: 16rpx;
   background: var(--wash); box-sizing: border-box;
 }
-.strategy { flex: 1; margin: 0 6rpx; line-height: 78rpx; }
+.strategy { flex: 1 0 auto; margin: 0 6rpx; line-height: 78rpx; white-space: nowrap; }
 .strategy.selected, .chip.on, .preset.on {
   color: var(--accent); background: var(--tint); font-weight: 650;
   box-shadow: inset 0 0 0 2rpx var(--accent);
@@ -138,6 +138,7 @@
 .result-sub, .sign { display: block; }
 .coverage { margin: 20rpx 0 14rpx; padding: 18rpx 22rpx; background: var(--tint); border-radius: 16rpx; }
 .coverage-rate { display: block; color: var(--accent); font-weight: 650; margin-bottom: 4rpx; }
+.compare { display: block; font-size: 25rpx; line-height: 1.6; margin-bottom: 6rpx; }
 .sign { margin: 6rpx 0 16rpx; color: var(--muted); font-size: 24rpx; }
 .ticket .nums { flex: 1; }
 .footer { margin-top: 30rpx; text-align: center; }

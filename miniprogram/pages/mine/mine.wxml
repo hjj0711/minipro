@@ -11,12 +11,26 @@
     </view>
     <view class="stats">
       <view class="stat"><text>累计投入</text><text class="amount">¥{{stats.cost}}</text></view>
-      <view class="stat"><text>{{stats.unconfirmed ? '已知奖金' : '累计中奖'}}</text><text class="amount gold">¥{{stats.win}}</text></view>
+      <view class="stat"><text>{{stats.unconfirmed || stats.receipts ? '已知奖金' : '累计中奖'}}</text><text class="amount gold">¥{{stats.win}}</text></view>
       <view class="stat"><text>已开奖回报</text><text class="amount">{{stats.rate}}</text></view>
     </view>
     <text class="quip" wx:if="{{quip}}">{{quip}}</text>
   </view>
 
+  <view class="card" wx:if="{{groups.length}}">
+    <view class="card-head" bindtap="onGroups" aria-role="button" aria-expanded="{{expanded}}">
+      <text class="card-title">按选号方式查看</text>
+      <text class="link-text">{{expanded ? '收起' : '展开'}}</text>
+    </view>
+    <block wx:if="{{expanded}}">
+      <text class="muted">已开奖记录 · 同组同一期只计一次 · 仅计已知奖金</text>
+      <view class="group" wx:for="{{groups}}" wx:key="key">
+        <text>{{item.key}}</text>
+        <text class="muted">{{item.draws}} 期中 {{item.hits}} 期 · 投入 ¥{{item.cost}} · 奖金 ¥{{item.win}}</text>
+        <text class="muted" wx:if="{{item.levels}}">{{item.levels}}</text>
+      </view>
+    </block>
+  </view>
   <view class="records-head">
     <text class="card-title">购买记录</text>
     <text class="muted">仅保存在本机</text>
@@ -37,7 +51,7 @@
       <text wx:elif="{{r.wonText}}" class="won">{{r.wonText}}</text>
       <text wx:else class="muted">未中奖</text>
     </view>
-    <view class="muted record-note">{{r.at}} 记录 · {{r.source === 'manual' ? '自选' : '机选'}}{{r.multi ? ' · 复式' : ''}}{{r.verified ? ' · 已核奖' : ''}}</view>
+    <view class="muted record-note">{{r.at}} 记录 · {{r.sourceLabel}}{{r.multi ? ' · 复式' : ''}}{{r.verified ? ' · 基本奖已核' : ''}}</view>
     <view wx:if="{{r.draw}}" class="drawn">
       <text class="muted label">开奖</text>
       <template is="nums" data="{{...r.draw, kind: r.kind}}" />
@@ -47,6 +61,7 @@
         <template is="nums" data="{{...t, kind: r.kind}}" />
         <text class="muted" wx:if="{{t.label}}">{{t.label}} · {{t.bets}} 注 · ¥{{t.cost}}</text>
         <text class="prize-line" wx:if="{{t.prize}}">{{t.prize}}</text>
+        <view class="receipt-action" wx:if="{{t.receipt}}" data-id="{{r.id}}" data-index="{{index}}" bindtap="onReceipt" aria-role="button">{{t.receipt}}</view>
       </view>
     </view>
     <view class="foot">
@@ -54,6 +69,6 @@
       <text class="link-text" hover-class="pressed" data-id="{{r.id}}" data-issue="{{r.issue}}" data-name="{{r.name}}" bindtap="onDel" aria-role="button" aria-label="删除{{r.name}}第{{r.issue}}期记录">删除</text>
     </view>
   </view>
-  <view class="muted note" wx:if="{{rows.length}}">下拉重新核奖 · 结果以官方公告为准</view>
+  <view class="muted note" wx:if="{{rows.length}}">基本投注 · 双色球 2026128 至 2026145 期可核对派奖，其他活动以官方公告为准</view>
 </view>
 </scroll-view>

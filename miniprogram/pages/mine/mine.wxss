@@ -46,3 +46,6 @@ button.entry::after { border: none; }
 .foot .link-text { margin-right: -16rpx; }
 .spend { font-size: 32rpx; font-weight: 650; color: var(--ink); }
 .note { margin-top: 32rpx; text-align: center; }
+.group { padding: 18rpx 0; border-top: 1rpx solid var(--line); margin-top: 16rpx; }
+.group text { display: block; line-height: 1.7; }
+.receipt-action { padding: 18rpx 0; font-size: 26rpx; color: var(--accent); }
