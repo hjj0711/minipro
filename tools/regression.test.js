@@ -5,6 +5,8 @@ const G = require('../miniprogram/games.js')
 const draws = require('../miniprogram/draws.js')
 const F = require('../miniprogram/filters.js')
 const R = require('../miniprogram/records.js')
+const signs = require('../miniprogram/signs.js')
+const words = require('../miniprogram/sign-text.js')
 const gamePage = require('../miniprogram/pages/game/game.js')
 
 const ssq = { issue: '2026075', redBalls: ['08', '12', '18', '21', '24', '30'], blueBall: '01' }
@@ -125,6 +127,79 @@ function page(def) {
     if (done) done()
   } }
 }
+
+test('签库：通用、专属、批注不撞句，单独抽每个彩种能看完整个签库', () => {
+  const texts = Object.values(words).flat()
+  assert.equal(new Set(texts).size, texts.length)
+  for (const text of texts) assert.ok(text.trim() && text.length <= 21, text)
+  for (const id of G.IDS) {
+    store = {}
+    const pool = words.common.concat(words[id])
+    assert.ok(pool.length >= 364 + G.IDS.length)
+    const drawn = pool.map((_, day) => signs.daily(id, day))
+    assert.ok(words[id].includes(drawn[0]))
+    assert.deepEqual(new Set(drawn), new Set(pool))
+  }
+})
+
+test('每日签：四个页面连续两年同日不同签，每个彩种任意连续 365 次不重样', t => {
+  t.mock.method(Math, 'random', () => 0) // 总选第一条，强制触发通用签竞争
+  const history = Object.fromEntries(G.IDS.map(id => [id, []]))
+  for (let day = 0; day < 730; day++) {
+    const shown = G.IDS.map(id => {
+      const text = signs.daily(id, day)
+      assert.ok(text)
+      assert.ok(!history[id].includes(text), id + ' day ' + day)
+      history[id].push(text)
+      if (history[id].length > 364) history[id].shift()
+      return text
+    })
+    assert.equal(new Set(shown).size, G.IDS.length, 'day ' + day)
+  }
+})
+
+test('每日签：手动换签随重开保留，跨北京时间零点更新，不改写出号批注', t => {
+  let now = Date.parse('2026-12-31T15:59:59Z')
+  t.mock.method(Date, 'now', () => now)
+  const p = page(gamePage('plw'))
+  p.onLoad()
+  p.render()
+  const first = p.data.sign
+  p.onPick()
+  const note = p.data.saved.sign
+  assert.ok(words.notes.includes(note))
+  assert.equal(p.data.sign, first)
+  p.onSign()
+  const second = p.data.sign
+  assert.notEqual(second, first)
+  const again = page(gamePage('plw'))
+  again.onLoad()
+  again.render()
+  assert.equal(again.data.sign, second)
+  now += 1000
+  again.render()
+  assert.ok(![first, second].includes(again.data.sign))
+  assert.equal(again.data.saved.sign, note)
+})
+
+test('批注：每轮完整轮换，轮首不重复上一条，不消耗每日签', () => {
+  const daily = signs.daily('ssq')
+  const notes = words.notes.map(() => signs.note())
+  assert.deepEqual(new Set(notes), new Set(words.notes))
+  assert.notEqual(signs.note(), notes.at(-1))
+  assert.equal(signs.daily('ssq'), daily)
+})
+
+test('签文：本机存储写入失败时仍可换签，恢复后继续保存', () => {
+  const write = wx.setStorageSync
+  wx.setStorageSync = () => { throw Error('storage full') }
+  const first = signs.daily('qxc', 1)
+  assert.equal(signs.daily('qxc', 1), first)
+  wx.setStorageSync = write
+  const second = signs.daily('qxc', 1, true)
+  assert.notEqual(second, first)
+  assert.equal(signs.daily('qxc', 1), second)
+})
 
 test('开奖倒计时：数字和单位分开排版，跨天、整点及最后一分钟不丢信息', () => {
   const parts = minutes => draws.leftParts(minutes * 60e3, 0)

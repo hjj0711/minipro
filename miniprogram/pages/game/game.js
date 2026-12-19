@@ -5,30 +5,7 @@ const Strategy = require('../../strategy.js')
 const draws = require('../../draws.js')
 const STATS = require('../../stats.js') // tools/backtest.js 生成的回测数据
 const records = require('../../records.js')
-
-// 玄学签文：只负责快乐，不负责概率
-const SIGNS = [
-  '掐指一算：宜随缘，忌跟风。',
-  '天机不可泄露——主要是天机也不知道。',
-  '夜观星象：概率纹丝不动。',
-  '心诚则灵，心不诚也一样灵。',
-  '财神托梦：他也只会机选。',
-  '本卦无吉无凶，期望值略负。',
-  '风水提示：号码宜随缘，钱包宜紧。',
-  '今日宜花两块，忌花两万。',
-  '大师开光完毕，概率纹丝不动。',
-  '签筒摇了三次，结论都是：理性购彩。',
-  '八卦显示：上期号码与本期毫无关系。',
-  '今日运势：中奖前请先买票。',
-  '若中头奖，记得回来还愿。',
-]
-const EXTRA = { // 各彩种主题签
-  ssq: ['选号有冷热，开奖不看人气。', '紫气东来，概率照旧。', '贫道算不出头奖，也算不出谁来分奖。',
-    '夜观星象：头奖概率依旧是 1/17,721,088。', '红蓝相生，阴阳调和，概率照旧。'],
-  dlt: ['招财进宝：铜钱叮当响，概率不声张。', '大乐透，乐在其中，透在钱包。', '财神说：后区错开，雨露均沾。'],
-  qxc: ['北斗七星对七个号，星星不保证中奖。', '夜观北斗：斗柄指向理性购彩。', '七星连珠是天象，七位全中是运气。'],
-  plw: ['排列5 不分奖，大师也没法帮你少分。', '五行俱全，概率不全。', '金木水火土，排来排去都是十万分之一。'],
-}
+const signs = require('../../signs.js')
 
 // 策略说明：计算步骤、适用范围和回测数据
 const ALGO = {
@@ -120,8 +97,6 @@ function navLayout() {
 
 module.exports = id => {
   const g = GAMES[id]
-  const signs = SIGNS.concat(EXTRA[id] || [])
-  const sign = () => signs[Math.floor(Math.random() * signs.length)]
   const show = t => mark(id, t, null) // 还没开奖的号：全部正常显示
   const KEY = 'tickets.' + id
   const SKEY = 'strategy.v1.' + id
@@ -159,7 +134,7 @@ module.exports = id => {
       g: { id, name: g.name, kind: g.kind, algo: g.algo, ...g.theme },
       nav: null, raised: false, refreshing: false, scrollInto: '',
       skel: range(g.front + g.back, 0),
-      status: 'loading', latest: null, next: null, pool: null, count: id === 'plw' ? 5 : 10, saved: null, shown: [], sign: sign(),
+      status: 'loading', latest: null, next: null, pool: null, count: id === 'plw' ? 5 : 10, saved: null, shown: [], sign: '',
       // 复式选号器
       strategies, strategy: initial, dialog: '', info: null, prize: null,
       mode: 'single', mf: M.init[0], mb: M.init[1], mp: M.init[2] || 0, mi: sizeInfo(id, ...M.init), presets,
@@ -169,6 +144,7 @@ module.exports = id => {
     },
 
     onLoad() {
+      this.syncSign()
       const c = draws.cached(id)
       this.draw = draws.cachedLatest(id) || (c && c.list[0]) // 上期开奖：先用缓存秒开
       const saved = wx.getStorageSync(KEY) || null
@@ -264,7 +240,13 @@ module.exports = id => {
       })
     },
 
-    onSign() { this.setData({ sign: sign() }) },
+    syncSign(change = false) {
+      const day = signs.today()
+      if (!change && day === this.signDay) return
+      this.setData({ sign: signs.daily(id, day, change) })
+      this.signDay = day
+    },
+    onSign() { this.syncSign(true) },
 
     // 自定义 tab 独立于页面的层叠上下文。弹窗期间移除底栏，避免遮挡和误触。
     setDialog(dialog) {
@@ -296,6 +278,7 @@ module.exports = id => {
     },
 
     render() {
+      this.syncSign()
       const d = this.draw
       const next = draws.nextInfo(id, d, draws.cachedNext(id)) // 后端 /next 优先；拿不到用本地推算（从没联网时用内置的一期）
       next.countdown = draws.leftParts(next.at)
@@ -363,7 +346,7 @@ module.exports = id => {
         strategy: strategy.name, coverage: Strategy.summary(id, tickets, strategy.key, previous),
         meta: { name: strategy.name, key: strategy.key, version: Strategy.VERSION, mode: this.data.mode,
           filtered: !!active, batch: previous.length > 0, modelIssue: strategy.key === 'cold' ? Strategy.modelIssue(id) : '' },
-        tickets, sign: sign(), issue, at: `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+        tickets, sign: signs.note(), issue, at: `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
         bets: tickets.reduce((n, t) => n + bets(id, t), 0), label: multi ? this.data.mi.label : '', // 如「8+1 复式」「每位2个」
       }
       this.setData({ saved, shown: tickets.map(show), scrollInto: '' }, () => this.setData({ scrollInto: 'result' })) // 出完直接滚到号码（先清空，每次都能触发）
